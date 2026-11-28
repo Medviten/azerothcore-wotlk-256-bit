@@ -1128,6 +1128,7 @@ public:
 
     // F-194 Cata zone phasing progression
     void LoadPhaseDefinitions();
+    void LoadTerrainSwapPhases(); // Custom: F-152
     [[nodiscard]] PhaseDefinitionStore const& GetPhaseDefinitionStore() const { return _phaseDefinitionStore; }
     [[nodiscard]] TerrainSwapInfo const* GetTerrainSwapInfo(uint32 mapId) const // I-385
     {

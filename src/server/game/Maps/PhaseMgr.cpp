@@ -9,18 +9,23 @@
 #include "Player.h"
 #include "World.h"
 #include "WorldPacket.h"
+#include <algorithm>
 
 void PhaseMgr::Recalculate()
 {
-    if (!_player || !sWorld->getBoolConfig(CONFIG_GOBLIN_START_ZONE))
+    if (!_player)
         return;
 
+    // WHE F-152: zones without phase_definitions (or with them off) still get the map-wide terrain swaps
     PhaseDefinitionStore const& store = sObjectMgr->GetPhaseDefinitionStore();
-    PhaseDefinitionStore::const_iterator itr = store.find(_player->GetZoneId());
+    PhaseDefinitionStore::const_iterator itr = store.end();
+    if (sWorld->getBoolConfig(CONFIG_GOBLIN_START_ZONE))
+        itr = store.find(_player->GetZoneId());
+
     if (itr == store.end())
     {
-        if (_terrainSwap)
-            SendTerrainSwap(0); // left a zone with swapped terrain
+        _zoneTerrainSwap = 0; // left a zone with swapped terrain, if any
+        RefreshTerrainSwaps();
         return; // this zone is not phased — leave the phasemask as-is (auras / other systems own it)
     }
 
@@ -28,8 +33,8 @@ void PhaseMgr::Recalculate()
     {
         if (_player->GetPhaseMask() != uint32(PHASEMASK_ANYWHERE))
             _player->SetPhaseMask(PHASEMASK_ANYWHERE, true);
-        if (_terrainSwap)
-            SendTerrainSwap(0); // GMs see every phase, on the base terrain
+        _zoneTerrainSwap = 0;
+        RefreshTerrainSwaps(); // GMs see every phase, on the base terrain
         return;
     }
 
@@ -63,8 +68,36 @@ void PhaseMgr::Recalculate()
     if (_player->GetPhaseMask() != finalMask)
         _player->SetPhaseMask(finalMask, true);
 
-    if (terrainSwap != _terrainSwap)
-        SendTerrainSwap(terrainSwap);
+    _zoneTerrainSwap = terrainSwap;
+    RefreshTerrainSwaps();
+}
+
+void PhaseMgr::RefreshTerrainSwaps()
+{
+    // Stock behaviour (no extra SMSG_SET_PHASE_SHIFT) unless a swap source is on
+    if (!_player || !(sWorld->getBoolConfig(CONFIG_TERRAIN_PHASING) || sWorld->getBoolConfig(CONFIG_GOBLIN_START_ZONE)))
+        return;
+
+    std::vector<uint32> swaps;
+    if (!_player->IsGameMaster()) // GMs see every phase, on the base terrain
+    {
+        if (_zoneTerrainSwap)
+            swaps.push_back(_zoneTerrainSwap);
+
+        uint32 const mask = _player->GetPhaseMask();
+        if (TerrainSwapInfo const* info = sObjectMgr->GetTerrainSwapInfo(_player->GetMapId()))
+            for (TerrainSwapRule const& rule : info->mapRules)
+                if ((mask & rule.phasemask) == rule.phasemask && std::find(swaps.begin(), swaps.end(), rule.swapMapId) == swaps.end())
+                    swaps.push_back(rule.swapMapId);
+    }
+
+    // Sent at least once per PhaseMgr (login), as the client keeps the last swaps it was told
+    int32 const mapId = int32(_player->GetMapId());
+    if (mapId == _terrainSwapMapId && swaps == _terrainSwaps)
+        return;
+
+    _terrainSwapMapId = mapId;
+    SendTerrainSwaps(swaps);
 }
 
 bool PhaseMgr::HandlesCurrentZone() const
@@ -75,13 +108,15 @@ bool PhaseMgr::HandlesCurrentZone() const
     return store.find(_player->GetZoneId()) != store.end();
 }
 
-void PhaseMgr::SendTerrainSwap(uint32 swapMapId)
+void PhaseMgr::SendTerrainSwaps(std::vector<uint32> const& swapMapIds)
 {
-    _terrainSwap = swapMapId;
-    WorldPacket data(SMSG_SET_PHASE_SHIFT, 12);
+    _terrainSwaps = swapMapIds;
+    WorldPacket data(SMSG_SET_PHASE_SHIFT, 4 + 8 * std::max<std::size_t>(swapMapIds.size(), 1));
     data << uint32(_player->GetPhaseMask());
-    data << uint32(swapMapId);
-    data << int32(_player->GetMapId());
+    if (swapMapIds.empty())
+        data << uint32(0) << int32(_player->GetMapId()); // none
+    for (uint32 swapMapId : swapMapIds)
+        data << uint32(swapMapId) << int32(_player->GetMapId());
     _player->SendDirectMessage(&data);
 }
 

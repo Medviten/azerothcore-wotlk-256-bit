@@ -23,6 +23,7 @@
 #include "MMapMgr.h"
 #include "Map.h"
 #include "Metric.h"
+#include "PhaseMgr.h" // Custom: F-152 TerrainSwapInfo::FindSwap
 #include "Player.h"
 #include "WorldSession.h"
 
@@ -847,46 +848,52 @@ void PathGenerator::SelectNavMesh(G3D::Vector3 const& startPos, G3D::Vector3 con
     _navMesh = mmapData.GetNavMesh();
     _navMeshQuery = mmapData.GetNavMeshQuery();
 
-    uint32 const swapMapId = map->GetTerrainSwapMapId(_source->GetPhaseMask());
-    if (!swapMapId)
-        return;
-
-    dtNavMesh const* swapNavMesh = mmapData.GetSwapNavMesh(swapMapId);
-    if (!swapNavMesh)
+    TerrainSwapInfo const* swapInfo = map->GetTerrainSwapInfo();
+    if (!swapInfo)
         return;
 
     dtNavMesh const* baseNavMesh = _navMesh;
     dtNavMeshQuery const* baseQuery = _navMeshQuery;
-    _navMesh = swapNavMesh;
-    if (!HaveTile(startPos) || !HaveTile(endPos))
-    {
-        _navMesh = baseNavMesh;
-        return;
-    }
 
     // A swap tile is no proof the swap mesh holds the unit's floor: anything walkable that is not
     // in the vmaps it was built with is a hole (phase-only WMOs such as the Phase2 town; the
     // Gallywix Labor Mine while the staging linked the wrong vmtiles). Planning there leaves the
     // creature unable to reach anyone and it evades every pull. Use the swap mesh only when it
     // has floor right at both ends; height and LoS stay base anyway.
-    dtNavMeshQuery const* swapQuery = mmapData.GetSwapNavMeshQuery(swapMapId);
-    auto onFloor = [&](G3D::Vector3 const& p)
+    auto onFloor = [&](dtNavMeshQuery const* query, G3D::Vector3 const& p)
     {
         float const point[VERTEX_SIZE] = { p.y, p.z, p.x };
         float const extents[VERTEX_SIZE] = { 3.0f, 5.0f, 3.0f };
         float closest[VERTEX_SIZE];
         dtPolyRef ref = INVALID_POLYREF;
-        return swapQuery && dtStatusSucceed(swapQuery->findNearestPoly(point, extents, &_filter, &ref, closest)) &&
+        return query && dtStatusSucceed(query->findNearestPoly(point, extents, &_filter, &ref, closest)) &&
             ref != INVALID_POLYREF;
     };
 
-    if (onFloor(startPos) && onFloor(endPos))
-        _navMeshQuery = swapQuery;
-    else
+    // Custom: F-152, the first of the unit's swaps (the zone's, then map-wide ones) whose navmesh covers the path
+    uint32 const swapMapId = swapInfo->FindSwap(_source->GetPhaseMask(), [&](uint32 id)
     {
+        dtNavMesh const* swapNavMesh = mmapData.GetSwapNavMesh(id);
+        if (!swapNavMesh)
+            return false;
+
+        _navMesh = swapNavMesh;
+        bool const covered = HaveTile(startPos) && HaveTile(endPos);
         _navMesh = baseNavMesh;
-        _navMeshQuery = baseQuery;
+        if (!covered)
+            return false;
+
+        dtNavMeshQuery const* swapQuery = mmapData.GetSwapNavMeshQuery(id);
+        return onFloor(swapQuery, startPos) && onFloor(swapQuery, endPos);
+    });
+
+    if (swapMapId)
+    {
+        _navMesh = mmapData.GetSwapNavMesh(swapMapId);
+        _navMeshQuery = mmapData.GetSwapNavMeshQuery(swapMapId);
     }
+    else
+        _navMeshQuery = baseQuery;
 }
 
 bool PathGenerator::HaveTile(G3D::Vector3 const& p) const

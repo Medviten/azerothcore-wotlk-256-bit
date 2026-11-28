@@ -1427,6 +1427,25 @@ DontCacheRandomMovementPaths = 0
 ###################################################################################################
 
 ###################################################################################################
+# TERRAIN PHASING
+#
+#    TerrainPhasing.Enable
+#        Description: Map-wide terrain swaps by phase (WHE modpak F-152): the terrain_swap_phase table
+#                     names, per map, phase bits and the swap map whose tiles replace the map's for
+#                     anything in those phases (players with a phase aura, creatures spawned in
+#                     them): for the client (this project's client draws them) and the server
+#                     (heights, water and a swap navmesh from the swap map's server files). Several
+#                     swaps can be active at once with phase_definitions' (GoblinStartZone.Enable).
+#                     Requires the terrain_swap_phase table from F-152 when enabled.
+#        Default:     0 - (Disabled, stock behaviour)
+#                     1 - (Enabled)
+
+TerrainPhasing.Enable = 0
+
+#
+###################################################################################################
+
+###################################################################################################
 # GOBLIN START ZONE
 #
 #    GoblinStartZone.Enable

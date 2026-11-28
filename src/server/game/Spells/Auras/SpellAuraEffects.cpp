@@ -1947,6 +1947,10 @@ void AuraEffect::HandlePhase(AuraApplication const* aurApp, uint8 mode, bool app
 
         player->SetPhaseMask(newPhase, false);
         player->GetSession()->SendSetPhaseShift(newPhase);
+
+        // Custom: F-152, a phase aura can swap terrain (terrain_swap_phase)
+        if (PhaseMgr* pm = player->GetPhaseMgr())
+            pm->RefreshTerrainSwaps();
     }
     else
     {

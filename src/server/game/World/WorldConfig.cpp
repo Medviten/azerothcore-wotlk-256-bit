@@ -299,6 +299,7 @@ void WorldConfig::BuildConfigCache()
     SetConfigValue<uint32>(CONFIG_GROUP_VISIBILITY, "Visibility.GroupMode", 1);
 
     SetConfigValue<bool>(CONFIG_OBJECT_SPARKLES, "Visibility.ObjectSparkles", true);
+    SetConfigValue<bool>(CONFIG_TERRAIN_PHASING, "TerrainPhasing.Enable", false); // Custom: F-152
 
     SetConfigValue<bool>(CONFIG_LOW_LEVEL_REGEN_BOOST, "EnableLowLevelRegenBoost", true);
 

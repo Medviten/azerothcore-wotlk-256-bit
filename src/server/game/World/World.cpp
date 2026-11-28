@@ -830,6 +830,12 @@ void World::SetInitialWorldSettings()
         sObjectMgr->LoadPhaseDefinitions();
     }
 
+    if (sWorld->getBoolConfig(CONFIG_TERRAIN_PHASING)) // Custom: F-152, terrain_swap_phase only exists with F-152
+    {
+        LOG_INFO("server.loading", "Loading Terrain Swap Phases...");
+        sObjectMgr->LoadTerrainSwapPhases();
+    }
+
     LOG_INFO("server.loading", "Loading Faction Change Achievement Pairs...");
     sObjectMgr->LoadFactionChangeAchievements();
 

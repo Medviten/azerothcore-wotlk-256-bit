@@ -1150,10 +1150,11 @@ GridTerrainData* Map::GetGridTerrainData(uint32 phaseMask, float x, float y)
 
     EnsureGridCreated(gridCoord);
     MapGridType* grid = _mapGridManager.GetGrid(gridCoord.x_coord, gridCoord.y_coord);
+    // Custom: F-152, the first of the object's swaps (the zone's, then map-wide ones) that has a tile for this grid
     if (grid->HasSwapTerrainData())
-        if (uint32 swapMapId = GetTerrainSwapMapId(phaseMask))
-            if (GridTerrainData* swapTerrain = grid->GetSwapTerrainData(swapMapId))
-                return swapTerrain;
+        if (TerrainSwapInfo const* swapInfo = GetTerrainSwapInfo())
+            if (uint32 swapMapId = swapInfo->FindSwap(phaseMask, [grid](uint32 id) { return grid->GetSwapTerrainData(id) != nullptr; }))
+                return grid->GetSwapTerrainData(swapMapId);
 
     return grid->GetTerrainData();
 }
@@ -1168,7 +1169,7 @@ TerrainSwapInfo const* Map::GetTerrainSwapInfo() const
 uint32 Map::GetTerrainSwapMapId(uint32 phaseMask) const
 {
     TerrainSwapInfo const* swapInfo = GetTerrainSwapInfo();
-    return swapInfo ? swapInfo->Resolve(phaseMask) : 0;
+    return swapInfo ? swapInfo->FindSwap(phaseMask, [](uint32) { return true; }) : 0;
 }
 
 float Map::GetWaterOrGroundLevel(uint32 phasemask, float x, float y, float z, float* ground /*= nullptr*/, bool /*swim = false*/, float collisionHeight) const

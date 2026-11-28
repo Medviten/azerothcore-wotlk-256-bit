@@ -8,6 +8,9 @@
  * swap (terrainswapmap) is sent with SMSG_SET_PHASE_SHIFT (WHE F-102); the SERVER side of it (heights, liquid,
  * area, navmesh) is TerrainSwapInfo below, consumed by Map/GridTerrainLoader/PathGenerator (I-385).
  * phaseId is ignored on 3.3.5a.
+ *
+ * WHE F-152 (terrain phasing) widens the terrain swap: several swaps at once (the zone's, then map-wide ones), and
+ * map-wide swaps by phase bits from terrain_swap_phase (TerrainPhasing.Enable), so a phase aura can swap terrain.
  */
 
 #ifndef ZEPPELIN_PHASEMGR_H
@@ -61,8 +64,30 @@ struct TerrainSwapInfo
     std::vector<TerrainSwapRule> rules;   // definition (entry) order
     std::vector<uint32> swapMapIds;
 
-    // Swap map for an object's phasemask, 0 = base terrain.
+    // WHE F-152: map-wide swaps from terrain_swap_phase, for anything whose phasemask has all of a rule's bits (a
+    // phase aura's, e.g. F-153's Cataclysm world). They come after the zone's swap, so a zone phase's tiles win where
+    // both have one. mapRuleBits: their bits together, left out of the mask the zone rules match.
+    std::vector<TerrainSwapRule> mapRules;
+    uint32 mapRuleBits = 0;
+
+    // Swap map for an object's phasemask from the zone rules, 0 = base terrain.
     [[nodiscard]] uint32 Resolve(uint32 phaseMask) const;
+
+    // WHE F-152: the first swap map, the zone's then the map-wide ones, for which has(swapMapId) is true; 0 = none.
+    // has() says whether that swap has what the caller needs here (a grid's terrain, a navmesh tile).
+    template<class Has>
+    [[nodiscard]] uint32 FindSwap(uint32 phaseMask, Has&& has) const
+    {
+        if (uint32 zoneSwap = Resolve(phaseMask & ~mapRuleBits))
+            if (has(zoneSwap))
+                return zoneSwap;
+
+        for (TerrainSwapRule const& rule : mapRules)
+            if ((phaseMask & rule.phasemask) == rule.phasemask && has(rule.swapMapId))
+                return rule.swapMapId;
+
+        return 0;
+    }
 };
 
 typedef std::unordered_map<uint32 /*mapId*/, TerrainSwapInfo> TerrainSwapStore;
@@ -83,13 +108,20 @@ public:
     // Custom: F-134, whether the player's zone has phase_definitions (then phase auras go through Recalculate)
     [[nodiscard]] bool HandlesCurrentZone() const;
 
+    // WHE F-152: send the client the terrain swaps for the player's map and phasemask if they changed: the zone's
+    // (from Recalculate) first, then terrain_swap_phase's. Called after phase aura changes too.
+    void RefreshTerrainSwaps();
+
 private:
-    // WHE F-102: tell the client which map's tiles replace the base terrain (0 = none). Our client reads the
-    // swap map and its base map after SMSG_SET_PHASE_SHIFT's phase; stock clients only read the phase.
-    void SendTerrainSwap(uint32 swapMapId);
+    // WHE F-102/F-152: tell the client which maps' tiles replace the base terrain, first listed first. Our client reads
+    // (swap map, base map) pairs after SMSG_SET_PHASE_SHIFT's phase (one pair 0, -1 = none); stock clients only read
+    // the phase, and F-102's single-swap client reads only the first pair.
+    void SendTerrainSwaps(std::vector<uint32> const& swapMapIds);
 
     Player* _player;
-    uint32 _terrainSwap = 0;
+    uint32 _zoneTerrainSwap = 0;                  // the zone's swap, from Recalculate
+    std::vector<uint32> _terrainSwaps;            // last sent
+    int32 _terrainSwapMapId = -1;                 // the map they were sent for
 };
 
 #endif // ZEPPELIN_PHASEMGR_H

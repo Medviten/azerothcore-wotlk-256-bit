@@ -8574,6 +8574,59 @@ void ObjectMgr::LoadPhaseDefinitions()
     LOG_INFO("server.loading", " ");
 }
 
+// WHE F-152 terrain phasing: map-wide terrain swaps by phase bits, added to the swap rules after the zones' ones
+// (LoadPhaseDefinitions builds those, so this loads after it).
+void ObjectMgr::LoadTerrainSwapPhases()
+{
+    uint32 oldMSTime = getMSTime();
+    for (auto& [mapId, info] : _terrainSwapStore)
+    {
+        info.mapRules.clear();
+        info.mapRuleBits = 0;
+    }
+
+    //                                                  0       1          2
+    QueryResult result = WorldDatabase.Query("SELECT map_id, phasemask, terrainswapmap FROM terrain_swap_phase ORDER BY priority, map_id, phasemask");
+    if (!result)
+    {
+        LOG_INFO("server.loading", ">> Loaded 0 terrain swap phases. DB table `terrain_swap_phase` is empty.");
+        LOG_INFO("server.loading", " ");
+        return;
+    }
+
+    uint32 count = 0;
+    do
+    {
+        Field* fields = result->Fetch();
+        uint32 const mapId = fields[0].Get<uint32>();
+        uint32 const phasemask = fields[1].Get<uint32>();
+        uint32 const swapMapId = fields[2].Get<uint32>();
+
+        if (!sMapStore.LookupEntry(mapId) || !sMapStore.LookupEntry(swapMapId))
+        {
+            LOG_ERROR("sql.sql", "Table `terrain_swap_phase`: map {} or swap map {} is not in Map.dbc, ignored.", mapId, swapMapId);
+            continue;
+        }
+
+        // Phase 1 is everyone's: a swap on it would swap the map for all, which needs no phasing
+        if (!(phasemask & ~uint32(PHASEMASK_NORMAL)) || (phasemask & PHASEMASK_NORMAL))
+        {
+            LOG_ERROR("sql.sql", "Table `terrain_swap_phase`: map {} swap {} has phasemask {}, which must have bits other than 1 and not 1 itself, ignored.", mapId, swapMapId, phasemask);
+            continue;
+        }
+
+        TerrainSwapInfo& info = _terrainSwapStore[mapId];
+        info.mapRules.push_back({ phasemask, swapMapId });
+        info.mapRuleBits |= phasemask;
+        if (std::find(info.swapMapIds.begin(), info.swapMapIds.end(), swapMapId) == info.swapMapIds.end())
+            info.swapMapIds.push_back(swapMapId);
+        ++count;
+    } while (result->NextRow());
+
+    LOG_INFO("server.loading", ">> Loaded {} terrain swap phases in {} ms", count, GetMSTimeDiffToNow(oldMSTime));
+    LOG_INFO("server.loading", " ");
+}
+
 void ObjectMgr::LoadQuestPOI()
 {
     if (!sWorld->getBoolConfig(CONFIG_QUEST_POI_ENABLED))
