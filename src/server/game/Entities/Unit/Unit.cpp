@@ -37,6 +37,7 @@
 #include "DisableMgr.h"
 #include "DynamicVisibility.h"
 #include "Errors.h"
+#include "FactionFree.h"
 #include "GameObjectAI.h"
 #include "GameTime.h"
 #include "GridNotifiersImpl.h"
@@ -6999,8 +7000,18 @@ ReputationRank Unit::GetFactionReactionTo(FactionTemplateEntry const* factionTem
 
     // xinef: check forced reputation for self also
     if (Player const* selfPlayerOwner = GetAffectingPlayer())
+    {
         if (ReputationRank const* repRank = selfPlayerOwner->GetReputationMgr().GetForcedRankIfAny(target->GetFactionTemplateEntry()))
             return *repRank;
+
+        // Custom: WHE F-003 team war: a player at war with a team's faction can attack its creatures (stock only
+        // compares the faction templates here, which Faction Free makes friendly to both teams)
+        if (FactionFree::TeamWar() && !target->GetAffectingPlayer())
+            if (FactionEntry const* targetFactionEntry = sFactionStore.LookupEntry(targetFactionTemplateEntry->faction))
+                if (targetFactionEntry->CanHaveReputation() && FactionFree::TeamOf(targetFactionEntry->ID) != TEAM_NEUTRAL &&
+                    selfPlayerOwner->GetReputationMgr().IsAtWar(targetFactionEntry))
+                    return REP_HOSTILE;
+    }
 
     if (Player const* targetPlayerOwner = target->GetAffectingPlayer())
     {
@@ -7019,7 +7030,12 @@ ReputationRank Unit::GetFactionReactionTo(FactionTemplateEntry const* factionTem
                     // CvP case - check reputation, don't allow state higher than neutral when at war
                     ReputationRank repRank = targetPlayerOwner->GetReputationMgr().GetRank(factionEntry);
                     if (targetPlayerOwner->GetReputationMgr().IsAtWar(factionEntry))
+                    {
+                        // Custom: WHE F-003 team war: a team's creatures attack the players at war with it
+                        if (FactionFree::TeamWar() && FactionFree::TeamOf(factionEntry->ID) != TEAM_NEUTRAL)
+                            return REP_HOSTILE;
                         repRank = std::min(REP_NEUTRAL, repRank);
+                    }
                     return repRank;
                 }
             }

@@ -18,6 +18,7 @@
 #include "ReputationMgr.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
+#include "FactionFree.h"
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "ScriptMgr.h"
@@ -506,6 +507,32 @@ void ReputationMgr::SetVisible(FactionState* faction)
     SendVisible(faction);
 }
 
+// Custom: WHE F-003 (Faction Free) team war: sets the at-war flag of every reputation faction of a team, past the
+// peace lock of the player's own race and capital factions, and (when send) tells the client each change.
+static void SetTeamAtWar(FactionStateList& factions, Player* player, TeamId team, bool atWar, bool send)
+{
+    for (auto& [repListID, state] : factions)
+    {
+        if (FactionFree::TeamOf(state.ID) != team || ((state.Flags & FACTION_FLAG_AT_WAR) != 0) == atWar)
+            continue;
+
+        if (atWar)
+            state.Flags |= FACTION_FLAG_AT_WAR;
+        else
+            state.Flags &= ~FACTION_FLAG_AT_WAR;
+
+        state.needSave = true;
+
+        if (send)
+        {
+            WorldPacket data(SMSG_SET_FACTION_ATWAR, 4 + 1);
+            data << uint32(repListID);
+            data << uint8(state.Flags);
+            player->SendDirectMessage(&data);
+        }
+    }
+}
+
 void ReputationMgr::SetAtWar(RepListID repListID, bool on)
 {
     FactionStateList::iterator itr = _factions.find(repListID);
@@ -515,6 +542,17 @@ void ReputationMgr::SetAtWar(RepListID repListID, bool on)
     // always invisible or hidden faction can't change war state
     if (itr->second.Flags & (FACTION_FLAG_INVISIBLE_FORCED | FACTION_FLAG_HIDDEN))
         return;
+
+    // Custom: WHE F-003 team war: "At War" on any faction of a team is war with the whole team
+    if (FactionFree::TeamWar())
+    {
+        TeamId team = FactionFree::TeamOf(itr->second.ID);
+        if (team != TEAM_NEUTRAL)
+        {
+            SetTeamAtWar(_factions, _player, team, on, true);
+            return;
+        }
+    }
 
     SetAtWar(&itr->second, on);
 }
@@ -627,6 +665,27 @@ void ReputationMgr::LoadFromDB(PreparedQueryResult result)
                 faction->roundedUp = false;
             }
         } while (result->NextRow());
+    }
+
+    // Custom: WHE F-003 team war. A new character (no saved reputation yet) starts at war with the other team
+    // (AllowTwoSide.TeamWarDefault). Otherwise a team is at war when one of its visible factions is by choice: the
+    // loading above drops the saved flag on peace-locked and hidden friendly factions.
+    if (FactionFree::TeamWar())
+    {
+        for (TeamId team : { TEAM_ALLIANCE, TEAM_HORDE })
+        {
+            bool atWar = false;
+            if (!result)
+                atWar = FactionFree::TeamWarDefault() && team != _player->GetTeamId(true);
+            else
+                for (auto const& [repListID, state] : _factions)
+                    if (FactionFree::TeamOf(state.ID) == team && (state.Flags & FACTION_FLAG_VISIBLE) &&
+                        (state.Flags & FACTION_FLAG_AT_WAR) && GetRank(sFactionStore.LookupEntry(state.ID)) > REP_HOSTILE)
+                        atWar = true;       // (Hated or Hostile forces war with that one faction, not the team)
+
+            if (atWar)
+                SetTeamAtWar(_factions, _player, team, true, false);
+        }
     }
 }
 

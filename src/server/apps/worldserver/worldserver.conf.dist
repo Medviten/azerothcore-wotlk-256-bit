@@ -4726,6 +4726,28 @@ AllowTwoSide.QuestReputation = 0
 AllowTwoSide.KillReputation = 0
 
 #
+#    AllowTwoSide.TeamWar
+#        Description: Faction Free: war is declared on a whole team. "At War" on any Alliance (or
+#                     Horde) reputation faction sets it for all of them, and it is honoured both
+#                     ways: the player can attack that team's creatures and they attack the player.
+#                     Factions of neither team (Booty Bay, Argent Dawn, ...) keep stock behaviour.
+#                     Read at startup.
+#        Default:     0 - (Disabled, stock behaviour)
+#                     1 - (Enabled)
+
+AllowTwoSide.TeamWar = 0
+
+#
+#    AllowTwoSide.TeamWarDefault
+#        Description: Faction Free, with AllowTwoSide.TeamWar: new characters start at war with the
+#                     other team (they can make peace with the "At War" checkbox). Characters that
+#                     exist already keep their state.
+#        Default:     0 - (Disabled)
+#                     1 - (Enabled)
+
+AllowTwoSide.TeamWarDefault = 0
+
+#
 #    TalentsInspecting
 #        Description: Allow inspecting characters from the opposing faction.
 #                     Doesn't affect characters in gamemaster mode.
