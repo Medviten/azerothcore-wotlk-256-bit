@@ -1287,6 +1287,7 @@ enum BoarData
     SPELL_RIDE_BOAR         = 13700002, // mounted on the Giant Boar, trampling around
     SPELL_RIDE_COPTER       = 13700003, // flying on the Choppy Booster, bombing around
     SPELL_SLOW_FALL         = 130,
+    SPELL_CORPSE_EXPLOSION_VISUAL = 51270, // the Death Knight's exploded-corpse look, for the boar the Re-Sizer blows up
 
     LINE_BOAR_HANG_ON_A     = 178754,   // "Something's happening to the boar! Hang on, $n!"
     LINE_BOAR_DONE_A        = 187052,   // "We've dealt with the undead. Now let's finish off that necromancer..."
@@ -1295,8 +1296,9 @@ enum BoarData
 
 static Position const GiantBoarPen = { 116.146f, -2430.48f, 90.508415f, 0.785398f };
 
-// 13700001 - Re-Sizer v9.0.1 (F-137's custom spell, the Re-Sizers' use): on a Wandering Boar it grows huge, credits
-// the test and trots off to the camp's pen (retail's re-sizing; the boar respawns later)
+// 13700001 - Re-Sizer v9.0.1 (F-137's custom spell, the Re-Sizers' use): each use on a Wandering Boar credits a test;
+// the player's first boar shrinks, the second explodes, the third grows huge and trots off to the camp's pen (retail's
+// re-sizing; the boars respawn later)
 class spell_er_re_sizer : public SpellScript
 {
     PrepareSpellScript(spell_er_re_sizer);
@@ -1305,7 +1307,7 @@ class spell_er_re_sizer : public SpellScript
     {
         Unit* target = GetExplTargetUnit();
         Creature* boar = target ? target->ToCreature() : nullptr;
-        if (!boar || !boar->IsAlive() || boar->GetObjectScale() > 1.5f ||
+        if (!boar || !boar->IsAlive() || boar->GetReactState() == REACT_PASSIVE ||  // passive: already tested
             (boar->GetEntry() != NPC_WANDERING_BOAR && boar->GetEntry() != NPC_WANDERING_BOAR2))
             return SPELL_FAILED_BAD_TARGETS;
         return SPELL_CAST_OK;
@@ -1317,13 +1319,26 @@ class spell_er_re_sizer : public SpellScript
         Player* player = GetCaster() ? GetCaster()->ToPlayer() : nullptr;
         if (!boar || !player)
             return;
+        // retail's three tests: the first boar shrinks, the second explodes, the third grows and trots to the pen
+        uint32 tests = player->GetReqKillOrCastCurrentCount(IsAlliance(player) ? QUEST_RESIZING_A : QUEST_RESIZING_H,
+            CREDIT_RE_SIZED);
         player->KilledMonsterCredit(CREDIT_RE_SIZED);
         boar->CombatStop(true);
         boar->SetFaction(FACTION_FRIENDLY);
         boar->SetReactState(REACT_PASSIVE);
-        boar->SetObjectScale(2.5f);
         boar->GetMotionMaster()->Clear();
-        boar->GetMotionMaster()->MovePoint(0, GiantBoarPen);
+        if (tests == 1)
+        {
+            boar->KillSelf();
+            player->CastSpell(boar, SPELL_CORPSE_EXPLOSION_VISUAL, true);
+            boar->DespawnOrUnsummon(3s, 60s);
+            return;
+        }
+        boar->SetObjectScale(tests == 0 ? 0.4f : 2.5f);
+        if (tests == 0)
+            boar->GetMotionMaster()->MoveRandom(10.0f);
+        else
+            boar->GetMotionMaster()->MovePoint(0, GiantBoarPen);
         boar->DespawnOrUnsummon(8s, 60s);
     }
 
@@ -1350,7 +1365,7 @@ struct npc_er_ride : public ScriptedAI
         uint32 spell = boar ? SPELL_RIDE_BOAR : SPELL_RIDE_COPTER;
         if (player->GetQuestStatus(quest) != QUEST_STATUS_INCOMPLETE || player->HasAura(spell))
             return;
-        player->KilledMonsterCredit(me->GetEntry());
+        // the ride's credit comes when it ends (spell_er_ride): the army only shows until the ride objective is done
         player->CastSpell(player, spell, true);
         if (boar)
         {
@@ -1362,22 +1377,28 @@ struct npc_er_ride : public ScriptedAI
     }
 };
 
-// 13700003 - Choppy Booster Mk. 5 (F-137's custom aura: The Re-Deather's flying ride): it ends wherever the rider is,
-// so they float down instead of falling (Slow Fall)
-class spell_er_ride_copter : public AuraScript
+// 13700002 - Giant Boar, 13700003 - Choppy Booster Mk. 5 (F-137's custom ride auras): the ride objective is credited
+// when the ride ends, as on retail, where the undead army stays until then and Torgok shows after; the copter's ride
+// ends wherever the rider is, so they float down instead of falling (Slow Fall)
+class spell_er_ride : public AuraScript
 {
-    PrepareAuraScript(spell_er_ride_copter);
+    PrepareAuraScript(spell_er_ride);
 
     void HandleRemove(AuraEffect const* /*aurEff*/, AuraEffectHandleModes /*mode*/)
     {
-        if (Unit* target = GetTarget())
-            target->CastSpell(target, SPELL_SLOW_FALL, true);
+        Player* player = GetTarget() ? GetTarget()->ToPlayer() : nullptr;
+        if (!player)
+            return;
+        bool boar = GetId() == SPELL_RIDE_BOAR;
+        player->KilledMonsterCredit(boar ? NPC_GIANT_BOAR : NPC_CHOPPY_BOOSTER_RIDE);
+        if (!boar)
+            player->CastSpell(player, SPELL_SLOW_FALL, true);
     }
 
     void Register() override
     {
-        AfterEffectRemove += AuraEffectRemoveFn(spell_er_ride_copter::HandleRemove, EFFECT_1,
-            SPELL_AURA_MOD_INCREASE_MOUNTED_FLIGHT_SPEED, AURA_EFFECT_HANDLE_REAL);
+        AfterEffectRemove += AuraEffectRemoveFn(spell_er_ride::HandleRemove, EFFECT_0, SPELL_AURA_ANY,
+            AURA_EFFECT_HANDLE_REAL);
     }
 };
 
@@ -1397,5 +1418,5 @@ void AddSC_exiles_reach()
     RegisterCreatureAI(npc_er_boss);
     RegisterCreatureAI(npc_er_ride);
     RegisterSpellScript(spell_er_re_sizer);
-    RegisterSpellScript(spell_er_ride_copter);
+    RegisterSpellScript(spell_er_ride);
 }
