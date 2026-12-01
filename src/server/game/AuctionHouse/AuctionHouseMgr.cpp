@@ -18,6 +18,7 @@
 #include "AuctionHouseMgr.h"
 #include "AuctionHouseSearcher.h"
 #include "Common.h"
+#include "Config.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
 #include "GameTime.h"
@@ -93,8 +94,13 @@ uint32 AuctionHouseMgr::GetAuctionDeposit(AuctionHouseEntry const* entry, uint32
 {
     uint32 MSV = pItem->GetTemplate()->SellPrice;
 
+    // WHE F-089: AuctionHouse.MinimumDeposit in worldserver.conf, read here rather than through WorldConfig
+    // so that changing it doesn't rebuild the whole core. Default 100 (1 silver) is stock. No missing-key
+    // warning, as it would repeat for every auction on a server whose worldserver.conf predates the setting.
+    uint32 minimumDeposit = uint32(sConfigMgr->GetOption<uint32>("AuctionHouse.MinimumDeposit", AH_MINIMUM_DEPOSIT, false) * sWorld->getRate(RATE_AUCTION_DEPOSIT));
+
     if (MSV <= 0)
-        return AH_MINIMUM_DEPOSIT * sWorld->getRate(RATE_AUCTION_DEPOSIT);
+        return minimumDeposit;
 
     float multiplier = CalculatePct(float(entry->depositPercent), 3);
     uint32 timeHr = (((time / 60) / 60) / 12);
@@ -105,8 +111,8 @@ uint32 AuctionHouseMgr::GetAuctionDeposit(AuctionHouseEntry const* entry, uint32
     LOG_DEBUG("auctionHouse", "Multiplier: {}", multiplier);
     LOG_DEBUG("auctionHouse", "Deposit:    {}", deposit);
 
-    if (deposit < AH_MINIMUM_DEPOSIT * sWorld->getRate(RATE_AUCTION_DEPOSIT))
-        return AH_MINIMUM_DEPOSIT * sWorld->getRate(RATE_AUCTION_DEPOSIT);
+    if (deposit < minimumDeposit)
+        return minimumDeposit;
     else
         return deposit;
 }

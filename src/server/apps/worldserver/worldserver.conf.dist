@@ -4858,6 +4858,16 @@ Rate.Auction.Deposit = 1
 Rate.Auction.Cut     = 1
 
 #
+#    AuctionHouse.MinimumDeposit
+#        Description: The lowest deposit for starting an auction, in copper, before Rate.Auction.Deposit.
+#                     Deposits that work out lower (cheap items, short auctions) are raised to it.
+#                     The game client shows its own minimum of 100 unless it is changed too.
+#        Default:     100 - (1 silver, stock)
+#                     1   - (1 copper)
+
+AuctionHouse.MinimumDeposit = 100
+
+#
 ###################################################################################################
 
 ###################################################################################################
