@@ -185,6 +185,17 @@ Database.Reconnect.Attempts = 20
 DataDir = "."
 
 #
+#    DBCDir
+#        Description: Folder of the server's DBC files, when they aren't in DataDir's dbc folder. Lets realms
+#                     with different DBCs share one DataDir (maps, vmaps, mmaps, Cameras) and keep their own
+#                     DBCs: point each realm's DBCDir (and build-dbc.sh's SERVER_DBC) at its own folder.
+#        Important:   DBCDir needs to be quoted, as the string might contain space characters.
+#        Example:     "/home/youruser/azerothcore/realm2-dbc"
+#        Default:     "" - (DataDir/dbc)
+
+DBCDir = ""
+
+#
 #    LogsDir
 #        Description: Logs directory setting.
 #        Important:   LogsDir needs to be quoted, as the string might contain space characters.
