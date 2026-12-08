@@ -270,6 +270,9 @@ private:
     void UpdateMeleeStance();
     uint32 mEscortInvokerCheckTimer;
     bool mJustReset;
+    // Custom: SMART_EVENT_RESPAWN already ran in InitializeAI, so the first-tick JustRespawned of a freshly
+    // created creature is skipped (GoblinStartZone.Enable only, see InitializeAI)
+    bool mRespawnEventRanAtInit;
 
     bool mcanSpawn;
 

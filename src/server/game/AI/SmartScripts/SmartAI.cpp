@@ -71,6 +71,7 @@ SmartAI::SmartAI(Creature* c) : CreatureAI(c)
     mInvincibilityHpLevel = 0;
 
     mJustReset = false;
+    mRespawnEventRanAtInit = false;
 
     mcanSpawn = true;
 
@@ -861,6 +862,14 @@ bool SmartAI::AssistPlayerInCombatAgainst(Unit* who)
 
 void SmartAI::JustRespawned()
 {
+    // Custom: the first-tick call for a freshly created creature, whose respawn event already ran in
+    // InitializeAI. Its reset (template faction, event phase 0) would undo what that event set.
+    if (mRespawnEventRanAtInit)
+    {
+        mRespawnEventRanAtInit = false;
+        return;
+    }
+
     mDespawnTime = 0;
     mDespawnState = 0;
     mEscortState = SMART_ESCORT_NONE;
@@ -1107,15 +1116,22 @@ void SmartAI::InitializeAI()
         mJustReset = true;
         JustReachedHome();
 
-        // Every freshly created creature now has TriggerJustRespawned set (#25482), so
+        GetScript()->ProcessEventsFor(SMART_EVENT_RESPAWN);
+
+        // Custom: every freshly created creature now has TriggerJustRespawned set (#25482), so
         // Creature::Update delivers JustRespawned - and with it SMART_EVENT_RESPAWN - on its
-        // first tick. Firing the event here as well would run every respawn action twice, which
-        // is invisible for idempotent actions (flags, morphs, auras) but duplicates anything
-        // that spawns state: a summon on respawn produces two creatures stacked on each other.
-        // Temp summons skip the JustRespawned path (#25533), so they still need the event here.
+        // first tick too. Running every respawn action twice is invisible for idempotent actions
+        // (flags, morphs, auras) but duplicates anything that spawns state: a summon on respawn
+        // produces two creatures stacked on each other. So that first JustRespawned is skipped.
+        // The event runs here rather than on the first tick: until it has run, the creature has
+        // its template's faction and flags, and other creatures see it with them (the Stockade's
+        // Defias Prisoners, faction 290 until their respawn event sets 17, were attacked by the
+        // other Defias). Temp summons skip the JustRespawned path (#25533).
         // GoblinStartZone.Enable off keeps the stock double event.
-        if (me->IsSummon() || !sWorld->getBoolConfig(CONFIG_GOBLIN_START_ZONE))
-            GetScript()->ProcessEventsFor(SMART_EVENT_RESPAWN);
+        // Only while that tick is pending: InitializeAI also runs again later (a charm ending), and the
+        // next real respawn must not be skipped.
+        if (!me->IsSummon() && me->IsJustRespawnedPending() && sWorld->getBoolConfig(CONFIG_GOBLIN_START_ZONE))
+            mRespawnEventRanAtInit = true;
     }
 }
 
