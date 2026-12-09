@@ -2341,7 +2341,9 @@ void Player::ProcessTerrainStatusUpdate()
         }
 
         // Fatigue bar state (if not on flight path or transport)
-        if ((liquidData.Flags & MAP_LIQUID_TYPE_DARK_WATER) && !IsInFlight() && !GetTransport())
+        // mod-seamless-ocean: no fatigue on the sea maps between the continents, so the open sea can be crossed
+        if ((liquidData.Flags & MAP_LIQUID_TYPE_DARK_WATER) && !IsInFlight() && !GetTransport()
+            && !Map::IsSeamlessSeaMap(GetMapId()))
         {
             // Exclude also uncontrollable vehicles
             Vehicle*                vehicle     = GetVehicle();
