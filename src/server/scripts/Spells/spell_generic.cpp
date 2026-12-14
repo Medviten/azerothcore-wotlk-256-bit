@@ -15,6 +15,7 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "Archaeology.h"
 #include "AreaDefines.h"
 #include "Battlefield.h"
 #include "BattlefieldMgr.h"
@@ -6227,8 +6228,34 @@ class spell_gen_submerge_visual : public AuraScript
     }
 };
 
+// Custom: 80451 - Survey, Cataclysm's Archaeology (WHE F-150). F-150 makes its effect a dummy (3.3.5a has no survey
+// effect); the dig site does the rest (Skills/Archaeology.cpp).
+class spell_archaeology_survey : public SpellScript
+{
+    PrepareSpellScript(spell_archaeology_survey);
+
+    SpellCastResult CheckCast()
+    {
+        Player* player = GetCaster()->ToPlayer();
+        return player && player->GetArchaeology().CanSurvey() ? SPELL_CAST_OK : SPELL_FAILED_NOT_HERE;
+    }
+
+    void HandleDummy(SpellEffIndex /*effIndex*/)
+    {
+        if (Player* player = GetCaster()->ToPlayer())
+            player->GetArchaeology().Survey();
+    }
+
+    void Register() override
+    {
+        OnCheckCast += SpellCheckCastFn(spell_archaeology_survey::CheckCast);
+        OnEffectHit += SpellEffectFn(spell_archaeology_survey::HandleDummy, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+};
+
 void AddSC_generic_spell_scripts()
 {
+    RegisterSpellScript(spell_archaeology_survey);
     RegisterSpellScript(spell_silithyst);
     RegisterSpellScript(spell_gen_5000_gold);
     RegisterSpellScript(spell_gen_arena_drink);

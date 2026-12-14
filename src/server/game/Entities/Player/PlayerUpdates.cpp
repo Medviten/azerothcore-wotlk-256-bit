@@ -16,6 +16,7 @@
  */
 
 #include "AchievementMgr.h"
+#include "Archaeology.h"
 #include "BattlefieldMgr.h"
 #include "CellImpl.h"
 #include "Channel.h"
@@ -1003,6 +1004,8 @@ bool Player::UpdateSkillPro(uint16 SkillId, int32 Chance, uint32 step)
                   Chance / 10.0f);
 
         sScriptMgr->OnPlayerUpdateSkill(this, SkillId, SkillValue, MaxValue, step, new_value);
+        if (SkillId == SKILL_ARCHAEOLOGY)
+            m_archaeology->OnSkillChanged(SkillValue, new_value); // Custom: WHE F-150, dig sites by skill
         return true;
     }
 

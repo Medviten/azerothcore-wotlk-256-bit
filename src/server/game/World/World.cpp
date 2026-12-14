@@ -24,6 +24,7 @@
 #include "AchievementMgr.h"
 #include "AddonMgr.h"
 #include "ArenaSeasonMgr.h"
+#include "Archaeology.h"
 #include "ArenaTeamMgr.h"
 #include "AuctionHouseMgr.h"
 #include "AutobroadcastMgr.h"
@@ -734,6 +735,10 @@ void World::SetInitialWorldSettings()
 
     LOG_INFO("server.loading", "Loading Skill Discovery Table...");
     LoadSkillDiscoveryTable();
+
+    // Custom: Cataclysm's Archaeology (WHE F-150); nothing while its world tables are empty
+    LOG_INFO("server.loading", "Loading Archaeology...");
+    sArchaeologyMgr->LoadData();
 
     LOG_INFO("server.loading", "Loading Skill Extra Item Table...");
     LoadSkillExtraItemTable();

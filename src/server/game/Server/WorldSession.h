@@ -707,6 +707,9 @@ public:                                                 // opcodes handlers
     void HandlePlayerLoginOpcode(WorldPacket& recvPacket);
     void HandleCharEnum(PreparedQueryResult result, PreparedQueryResult retailLooks);
     void HandleRetailFormLookOpcode(WorldPacket& recvData);
+    // Custom: Archaeology (WHE F-150), in Skills/Archaeology.cpp
+    void HandleResearchSolveOpcode(WorldPacket& recvData);
+    void HandleRequestResearchHistoryOpcode(WorldPacket& recvData);
     void HandlePlayerLoginFromDB(LoginQueryHolder const& holder);
     void HandlePlayerLoginToCharInWorld(Player* pCurrChar);
     void HandlePlayerLoginToCharOutOfWorld(Player* pCurrChar);

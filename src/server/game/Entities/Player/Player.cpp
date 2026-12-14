@@ -18,6 +18,7 @@
 #include "Player.h"
 #include "AccountMgr.h"
 #include "AchievementMgr.h"
+#include "Archaeology.h"
 #include "AreaDefines.h"
 #include "ArenaSpectator.h"
 #include "ArenaTeam.h"
@@ -166,6 +167,7 @@ Player::Player(WorldSession* session): Unit(), m_mover(this), _cinematicMgr(*thi
     m_objectTypeId = TYPEID_PLAYER;
 
     m_phaseMgr = std::make_unique<PhaseMgr>(this); // F-194 Cata zone phasing progression
+    m_archaeology = std::make_unique<Archaeology>(this); // Custom: WHE F-150 Archaeology
 
     m_valuesCount = PLAYER_END;
 
@@ -4491,6 +4493,14 @@ void Player::DeleteFromDB(ObjectGuid::LowType lowGuid, uint32 accountId, bool up
                 stmt->SetData(0, lowGuid);
                 trans->Append(stmt);
 
+                // Custom: Archaeology (WHE F-150)
+                for (CharacterDatabaseStatements id : { CHAR_DEL_ARCHAEOLOGY_SITES, CHAR_DEL_ARCHAEOLOGY_PROJECTS, CHAR_DEL_ARCHAEOLOGY_COMPLETED })
+                {
+                    stmt = CharacterDatabase.GetPreparedStatement(id);
+                    stmt->SetData(0, lowGuid);
+                    trans->Append(stmt);
+                }
+
                 Corpse::DeleteFromDB(playerGuid, trans);
 
                 sScriptMgr->OnPlayerDeleteFromDB(trans, lowGuid);
@@ -5648,6 +5658,8 @@ void Player::SetSkill(uint16 id, uint16 step, uint16 newVal, uint16 maxVal)
             }
         }
         sScriptMgr->OnPlayerSetSkill(this, id, currVal, maxVal, step, newVal);
+        if (id == SKILL_ARCHAEOLOGY)
+            m_archaeology->OnSkillChanged(currVal, newVal); // Custom: WHE F-150, dig sites by skill
     }
     else if (newVal)                                        //add
     {
@@ -5695,6 +5707,8 @@ void Player::SetSkill(uint16 id, uint16 step, uint16 newVal, uint16 maxVal)
                 UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_REACH_SKILL_LEVEL, id);
                 UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_LEARN_SKILL_LEVEL, id);
                 sScriptMgr->OnPlayerSetSkill(this, id, currVal, maxVal, step, newVal);
+                if (id == SKILL_ARCHAEOLOGY)
+                    m_archaeology->OnSkillChanged(currVal, newVal); // Custom: WHE F-150, dig sites by skill
                 return;
             }
     }
@@ -8166,6 +8180,14 @@ void Player::SendLoot(ObjectGuid guid, LootType loot_type)
             return;
         }
 
+        // Custom: an archaeology find (WHE F-150) opens only for the archaeologist whose survey turned it up
+        bool const archaeologyFind = sArchaeologyMgr->GetBranchByFindObject(go->GetEntry()) != nullptr;
+        if (archaeologyFind && go->GetOwnerGUID() != GetGUID())
+        {
+            SendLootRelease(guid);
+            return;
+        }
+
         loot = &go->loot;
 
         // Xinef: loot was generated and respawntime has passed since then, allow to recreate loot
@@ -8187,6 +8209,9 @@ void Player::SendLoot(ObjectGuid guid, LootType loot_type)
                             SendLootRelease(guid);
                             return;
                         }
+
+            if (archaeologyFind)
+                m_archaeology->OnFindLooted(go->GetEntry()); // Custom: WHE F-150, once per find
 
             if (lootid)
             {
@@ -11985,6 +12010,8 @@ void Player::SendInitialPacketsBeforeAddToMap()
 
 void Player::SendInitialPacketsAfterAddToMap()
 {
+    m_archaeology->SendState(); // Custom: WHE F-150, the dig sites and projects for the client's archaeology UI
+
     SendRetailLookTo(this);
     UpdateVisibilityForPlayer(true);
 

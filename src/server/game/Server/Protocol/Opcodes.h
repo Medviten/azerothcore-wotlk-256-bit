@@ -1344,7 +1344,13 @@ enum Opcodes : uint16
     SMSG_RETAIL_LOOK                                = 0x524, // guid(8) + look payload, for every player in view
     CMSG_RETAIL_FORM_LOOK                           = 0x525, // Two Forms: both forms' looks of a character
     SMSG_RETAIL_FORM_LOOK_ACK                       = 0x526, // guid(8) + revision(4) + result(1)
-    NUM_MSG_TYPES                                   = 0x527
+    // Custom: Archaeology (WHE F-150) for the wowdecomp-256-bit client, the layouts in Skills/Archaeology.h
+    SMSG_RESEARCH_STATE                             = 0x527,
+    CMSG_RESEARCH_SOLVE                             = 0x528,
+    SMSG_RESEARCH_COMPLETE                          = 0x529,
+    CMSG_REQUEST_RESEARCH_HISTORY                   = 0x52A,
+    SMSG_RESEARCH_SETUP_HISTORY                     = 0x52B,
+    NUM_MSG_TYPES                                   = 0x52C
 };
 
 enum OpcodeMisc : uint16

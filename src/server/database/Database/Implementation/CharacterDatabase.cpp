@@ -658,6 +658,18 @@ void CharacterDatabaseConnection::DoPrepareStatements()
         CONNECTION_ASYNC);
     PrepareStatement(CHAR_DEL_FORM_LOOK, "DELETE FROM character_form_look WHERE guid = ?", CONNECTION_ASYNC);
 
+    // Custom: Archaeology (WHE F-150, Skills/Archaeology.h)
+    PrepareStatement(CHAR_SEL_ARCHAEOLOGY_SITES, "SELECT slot, site, finds FROM character_archaeology_sites WHERE guid = ?", CONNECTION_ASYNC);
+    PrepareStatement(CHAR_REP_ARCHAEOLOGY_SITE, "REPLACE INTO character_archaeology_sites (guid, slot, site, finds) VALUES (?, ?, ?, ?)", CONNECTION_ASYNC);
+    PrepareStatement(CHAR_DEL_ARCHAEOLOGY_SITE, "DELETE FROM character_archaeology_sites WHERE guid = ? AND slot = ?", CONNECTION_ASYNC);
+    PrepareStatement(CHAR_DEL_ARCHAEOLOGY_SITES, "DELETE FROM character_archaeology_sites WHERE guid = ?", CONNECTION_ASYNC);
+    PrepareStatement(CHAR_SEL_ARCHAEOLOGY_PROJECTS, "SELECT branch, project FROM character_archaeology_projects WHERE guid = ?", CONNECTION_ASYNC);
+    PrepareStatement(CHAR_REP_ARCHAEOLOGY_PROJECT, "REPLACE INTO character_archaeology_projects (guid, branch, project) VALUES (?, ?, ?)", CONNECTION_ASYNC);
+    PrepareStatement(CHAR_DEL_ARCHAEOLOGY_PROJECTS, "DELETE FROM character_archaeology_projects WHERE guid = ?", CONNECTION_ASYNC);
+    PrepareStatement(CHAR_SEL_ARCHAEOLOGY_COMPLETED, "SELECT project, first_time, count FROM character_archaeology_completed WHERE guid = ?", CONNECTION_ASYNC);
+    PrepareStatement(CHAR_REP_ARCHAEOLOGY_COMPLETED, "REPLACE INTO character_archaeology_completed (guid, project, first_time, count) VALUES (?, ?, ?, ?)", CONNECTION_ASYNC);
+    PrepareStatement(CHAR_DEL_ARCHAEOLOGY_COMPLETED, "DELETE FROM character_archaeology_completed WHERE guid = ?", CONNECTION_ASYNC);
+
     // CHAR_NO_OP_PROVIDE_REALM_CONTEXT is a no-op query that accepts a single parameter: the realm ID.
     // This query is used specifically in cross-realm scenarios when the database transaction
     // lacks sufficient context to determine which realm's database the query should target.

@@ -1444,6 +1444,11 @@ void OpcodeTable::Initialize()
     /*0x524*/ DEFINE_SERVER_OPCODE_HANDLER(SMSG_RETAIL_LOOK,                                        STATUS_NEVER);
     /*0x525*/ DEFINE_HANDLER(CMSG_RETAIL_FORM_LOOK,                                                 STATUS_AUTHED,     PROCESS_THREADUNSAFE,   &WorldSession::HandleRetailFormLookOpcode               );
     /*0x526*/ DEFINE_SERVER_OPCODE_HANDLER(SMSG_RETAIL_FORM_LOOK_ACK,                               STATUS_NEVER);
+    /*0x527*/ DEFINE_SERVER_OPCODE_HANDLER(SMSG_RESEARCH_STATE,                                     STATUS_NEVER);
+    /*0x528*/ DEFINE_HANDLER(CMSG_RESEARCH_SOLVE,                                                   STATUS_LOGGEDIN,   PROCESS_THREADUNSAFE,   &WorldSession::HandleResearchSolveOpcode                );
+    /*0x529*/ DEFINE_SERVER_OPCODE_HANDLER(SMSG_RESEARCH_COMPLETE,                                  STATUS_NEVER);
+    /*0x52A*/ DEFINE_HANDLER(CMSG_REQUEST_RESEARCH_HISTORY,                                         STATUS_LOGGEDIN,   PROCESS_THREADUNSAFE,   &WorldSession::HandleRequestResearchHistoryOpcode       );
+    /*0x52B*/ DEFINE_SERVER_OPCODE_HANDLER(SMSG_RESEARCH_SETUP_HISTORY,                             STATUS_NEVER);
 
 #undef DEFINE_HANDLER
 #undef DEFINE_SERVER_OPCODE_HANDLER

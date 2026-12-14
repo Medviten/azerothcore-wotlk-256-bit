@@ -53,6 +53,7 @@ struct VendorItem;
 class AchievementMgr;
 class ReputationMgr;
 class PhaseMgr; // F-194 Cata zone phasing
+class Archaeology; // Custom: WHE F-150
 class Channel;
 class CharacterCreateInfo;
 class Creature;
@@ -901,6 +902,10 @@ enum PlayerLoginQueryIndex
     PLAYER_LOGIN_QUERY_LOAD_OFFLINE_ACHIEVEMENTS_UPDATES = 38,
     PLAYER_LOGIN_QUERY_LOAD_RETAIL_LOOK                  = 39,
     PLAYER_LOGIN_QUERY_LOAD_FORM_LOOK                    = 40,
+    // Custom: Archaeology (WHE F-150)
+    PLAYER_LOGIN_QUERY_LOAD_ARCHAEOLOGY_SITES            = 41,
+    PLAYER_LOGIN_QUERY_LOAD_ARCHAEOLOGY_PROJECTS         = 42,
+    PLAYER_LOGIN_QUERY_LOAD_ARCHAEOLOGY_COMPLETED        = 43,
     MAX_PLAYER_LOGIN_QUERY
 };
 
@@ -1418,6 +1423,7 @@ public:
     CinematicMgr const& GetCinematicMgr() const { return _cinematicMgr; }
 
     PhaseMgr* GetPhaseMgr() { return m_phaseMgr.get(); } // F-194 Cata zone phasing
+    Archaeology& GetArchaeology() { return *m_archaeology; } // Custom: WHE F-150 Archaeology
 
     void UpdateEnchantTime(uint32 time);
     void UpdateSoulboundTradeItems();
@@ -3041,6 +3047,7 @@ private:
 
     CinematicMgr _cinematicMgr;
     std::unique_ptr<PhaseMgr> m_phaseMgr; // F-194 Cata zone phasing progression
+    std::unique_ptr<Archaeology> m_archaeology; // Custom: WHE F-150 Archaeology
     uint32 _pendingMovieId = 0; // Zeppelin: movie sent via SendMovieStart, awaiting CMSG_COMPLETE_MOVIE; not persisted
 
     typedef GuidSet RefundableItemsSet;
