@@ -5342,7 +5342,8 @@ void SpellMgr::LoadSpellInfoCorrections()
     for (uint32 i = 0; i < sAreaTableStore.GetNumRows(); ++i)
         if (AreaTableEntry* areaEntry = const_cast<AreaTableEntry*>(sAreaTableStore.LookupEntry(i)))
         {
-            if (areaEntry->ID == 3479)
+            // mod-seamless-ocean: not when the DBC makes it flyable (WHE's F-164, whose sea maps it covers)
+            if (areaEntry->ID == 3479 && !areaEntry->IsFlyable())
                 areaEntry->flags |= AREA_FLAG_NO_FLY_ZONE;
             // Xinef: Dun Morogh, Kharanos tavern, missing resting flag
             else if (areaEntry->ID == 2102)
