@@ -652,7 +652,7 @@ void AchievementMgr::LoadFromDB(PreparedQueryResult achievementResult, PreparedQ
         do
         {
             Field* fields = criteriaResult->Fetch();
-            uint32 id      = fields[0].Get<uint16>();
+            uint32 id      = fields[0].Get<uint32>(); // Custom: INT column, WHE criteria ids pass 65535
             uint32 counter = fields[1].Get<uint32>();
             time_t date    = time_t(fields[2].Get<uint32>());
 
