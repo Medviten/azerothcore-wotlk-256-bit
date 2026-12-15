@@ -105,6 +105,7 @@ public:
             { "commentator",       HandleCommentatorCommand,       rbac::RBAC_PERM_COMMAND_COMMENTATOR,       Console::No  },
             { "dev",               HandleDevCommand,               rbac::RBAC_PERM_COMMAND_DEV,               Console::No  },
             { "gps",               HandleGPSCommand,               rbac::RBAC_PERM_COMMAND_GPS,               Console::No  },
+            { "node",              HandleNodeCommand,              rbac::RBAC_PERM_COMMAND_NODE,              Console::No  }, // Custom
             { "aura",              auraCommandTable                                                                        },
             { "unaura",            HandleUnAuraCommand,            rbac::RBAC_PERM_COMMAND_UNAURA,            Console::No  },
             { "appear",            HandleAppearCommand,            rbac::RBAC_PERM_COMMAND_APPEAR,            Console::No  },
@@ -643,6 +644,63 @@ public:
         if (object->GetTransport())
         {
             handler->PSendSysMessage("Transport offset: {:0.2f}, {:0.2f}, {:0.2f}, {:0.2f}", object->m_movementInfo.transport.pos.GetPositionX(), object->m_movementInfo.transport.pos.GetPositionY(), object->m_movementInfo.transport.pos.GetPositionZ(), object->m_movementInfo.transport.pos.GetOrientation());
+        }
+
+        return true;
+    }
+
+    // Custom: .node [note], a player reports a broken gathering node (floating, underground, out of reach). Saves the
+    // player's position and the nearest herb/ore node (chest type) or else fishing pool within 30 yards to the
+    // characters table node_report, so reports need no screenshots of .gps.
+    static bool HandleNodeCommand(ChatHandler* handler, Tail note)
+    {
+        Player* player = handler->GetPlayer();
+
+        // One report per 10 seconds per character, so the table can't be flooded (chat commands run on the world thread)
+        static std::unordered_map<ObjectGuid::LowType, Seconds> lastReport;
+        Seconds const now = GameTime::GetGameTime();
+        Seconds& last = lastReport[player->GetGUID().GetCounter()];
+        if (now - last < 10s)
+        {
+            handler->SendErrorMessage("Please wait a few seconds before reporting another node.");
+            return false;
+        }
+        last = now;
+
+        GameObject* go = player->FindNearestGameObjectOfType(GAMEOBJECT_TYPE_CHEST, 30.0f);
+        if (!go)
+        {
+            go = player->FindNearestGameObjectOfType(GAMEOBJECT_TYPE_FISHINGHOLE, 30.0f);
+        }
+
+        uint32 zoneId, areaId;
+        player->GetZoneAndAreaId(zoneId, areaId);
+
+        CharacterDatabasePreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_INS_NODE_REPORT);
+        stmt->SetData(0, player->GetGUID().GetCounter());
+        stmt->SetData(1, uint16(player->GetMapId()));
+        stmt->SetData(2, zoneId);
+        stmt->SetData(3, areaId);
+        stmt->SetData(4, player->GetPhaseMask());
+        stmt->SetData(5, player->GetPositionX());
+        stmt->SetData(6, player->GetPositionY());
+        stmt->SetData(7, player->GetPositionZ());
+        stmt->SetData(8, go ? go->GetSpawnId() : 0);
+        stmt->SetData(9, go ? go->GetEntry() : 0);
+        stmt->SetData(10, go ? go->GetPositionX() : 0.0f);
+        stmt->SetData(11, go ? go->GetPositionY() : 0.0f);
+        stmt->SetData(12, go ? go->GetPositionZ() : 0.0f);
+        stmt->SetData(13, std::string(note.substr(0, 255)));
+        CharacterDatabase.Execute(stmt);
+
+        if (go)
+        {
+            handler->PSendSysMessage("Reported {} (entry {}, guid {}) at {:0.1f}, {:0.1f}, {:0.1f}. Thank you!",
+                go->GetGOInfo()->name, go->GetEntry(), go->GetSpawnId(), go->GetPositionX(), go->GetPositionY(), go->GetPositionZ());
+        }
+        else
+        {
+            handler->PSendSysMessage("No node within 30 yards, so your position was reported. Thank you!");
         }
 
         return true;

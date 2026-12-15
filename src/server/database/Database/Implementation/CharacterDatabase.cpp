@@ -670,6 +670,10 @@ void CharacterDatabaseConnection::DoPrepareStatements()
     PrepareStatement(CHAR_REP_ARCHAEOLOGY_COMPLETED, "REPLACE INTO character_archaeology_completed (guid, project, first_time, count) VALUES (?, ?, ?, ?)", CONNECTION_ASYNC);
     PrepareStatement(CHAR_DEL_ARCHAEOLOGY_COMPLETED, "DELETE FROM character_archaeology_completed WHERE guid = ?", CONNECTION_ASYNC);
 
+    // Custom: .node, player reports of broken gathering nodes
+    PrepareStatement(CHAR_INS_NODE_REPORT, "INSERT INTO node_report (reporter, map, zone, area, phase, pos_x, pos_y, pos_z, go_guid, go_entry, go_x, go_y, go_z, note) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", CONNECTION_ASYNC);
+
     // CHAR_NO_OP_PROVIDE_REALM_CONTEXT is a no-op query that accepts a single parameter: the realm ID.
     // This query is used specifically in cross-realm scenarios when the database transaction
     // lacks sufficient context to determine which realm's database the query should target.
