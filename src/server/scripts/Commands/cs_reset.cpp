@@ -147,9 +147,10 @@ public:
         uint8 oldLevel = playerTarget->GetLevel();
 
         // set starting level
-        uint32 startLevel = !playerTarget->IsClass(CLASS_DEATH_KNIGHT, CLASS_CONTEXT_INIT)
-                            ? sWorld->getIntConfig(CONFIG_START_PLAYER_LEVEL)
-                            : sWorld->getIntConfig(CONFIG_START_HEROIC_PLAYER_LEVEL);
+        // Custom: WHE custom class support, Player::GetClassStartLevel
+        uint32 startLevel = playerTarget->IsClass(CLASS_DEATH_KNIGHT, CLASS_CONTEXT_INIT)
+                            ? sWorld->getIntConfig(CONFIG_START_HEROIC_PLAYER_LEVEL)
+                            : Player::GetClassStartLevel(playerTarget->getClass());
 
         playerTarget->_ApplyAllLevelScaleItemMods(false);
         playerTarget->SetLevel(startLevel);

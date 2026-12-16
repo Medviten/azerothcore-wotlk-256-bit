@@ -37,6 +37,7 @@
 #include "Log.h"
 #include "MapMgr.h"
 #include "Pet.h"
+#include "Player.h" // Custom: WHE custom class support, Player::GetClassStartLevel
 #include "PoolMgr.h"
 #include "RaceMgr.h"
 #include "ReputationMgr.h"
@@ -4888,15 +4889,20 @@ void ObjectMgr::LoadPlayerInfo()
                 if (sWorld->getIntConfig(CONFIG_EXPANSION) < EXPANSION_WRATH_OF_THE_LICH_KING && class_ == CLASS_DEATH_KNIGHT)
                     continue;
 
+                // Custom: WHE custom class support, stats are required from the class's start level (Player::GetClassStartLevel),
+                // the heroic one for every hero class instead of the Death Knight only
+                uint32 const classStartLevel = Player::GetClassStartLevel(class_);
+                bool const heroClass = IsHeroClass(class_);
+
                 // fatal error if no initial stats data
-                if (!info->levelInfo || (info->levelInfo[sWorld->getIntConfig(CONFIG_START_PLAYER_LEVEL) - 1].stats[0] == 0 && class_ != CLASS_DEATH_KNIGHT) || (info->levelInfo[sWorld->getIntConfig(CONFIG_START_HEROIC_PLAYER_LEVEL) - 1].stats[0] == 0 && class_ == CLASS_DEATH_KNIGHT))
+                if (!info->levelInfo || info->levelInfo[classStartLevel - 1].stats[0] == 0)
                 {
                     LOG_ERROR("sql.sql", "Race {} class {} initial level does not have stats data!", race, class_);
                     exit(1);
                 }
 
                 // fatal error if no initial health/mana data
-                if (!pClassInfo->levelInfo || (pClassInfo->levelInfo[sWorld->getIntConfig(CONFIG_START_PLAYER_LEVEL) - 1].basehealth == 0 && class_ != CLASS_DEATH_KNIGHT) || (pClassInfo->levelInfo[sWorld->getIntConfig(CONFIG_START_HEROIC_PLAYER_LEVEL) - 1].basehealth == 0 && class_ == CLASS_DEATH_KNIGHT))
+                if (!pClassInfo->levelInfo || pClassInfo->levelInfo[classStartLevel - 1].basehealth == 0)
                 {
                     LOG_ERROR("sql.sql", "Class {} initial level does not have health/mana data!", class_);
                     exit(1);
@@ -4905,7 +4911,7 @@ void ObjectMgr::LoadPlayerInfo()
                 // fill level gaps for stats
                 for (uint8 level = 1; level < sWorld->getIntConfig(CONFIG_MAX_PLAYER_LEVEL); ++level)
                 {
-                    if ((info->levelInfo[level].stats[0] == 0 && class_ != CLASS_DEATH_KNIGHT) || (level >= sWorld->getIntConfig(CONFIG_START_HEROIC_PLAYER_LEVEL) && info->levelInfo[level].stats[0] == 0 && class_ == CLASS_DEATH_KNIGHT))
+                    if (info->levelInfo[level].stats[0] == 0 && (!heroClass || level >= classStartLevel))
                     {
                         LOG_ERROR("sql.sql", "Race {} class {} level {} does not have stats data. Using stats data of level {}.", race, class_, level + 1, level);
                         info->levelInfo[level] = info->levelInfo[level - 1];
@@ -4915,7 +4921,7 @@ void ObjectMgr::LoadPlayerInfo()
                 // fill level gaps for health/mana
                 for (uint8 level = 1; level < sWorld->getIntConfig(CONFIG_MAX_PLAYER_LEVEL); ++level)
                 {
-                    if ((pClassInfo->levelInfo[level].basehealth == 0 && class_ != CLASS_DEATH_KNIGHT) || (level >= sWorld->getIntConfig(CONFIG_START_HEROIC_PLAYER_LEVEL) && pClassInfo->levelInfo[level].basehealth == 0 && class_ == CLASS_DEATH_KNIGHT))
+                    if (pClassInfo->levelInfo[level].basehealth == 0 && (!heroClass || level >= classStartLevel))
                     {
                         LOG_ERROR("sql.sql", "Class {} level {} does not have health/mana data. Using stats data of level {}.", class_, level + 1, level);
                         pClassInfo->levelInfo[level] = pClassInfo->levelInfo[level - 1];

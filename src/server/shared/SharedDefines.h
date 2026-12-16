@@ -139,9 +139,35 @@ enum Classes
 };
 
 // max+1 for player class
-#define MAX_CLASSES       12
+// Custom: WHE custom class support, class ids up to 31 (stock 12): every class mask is 32 bits, and bit 31 is the sign of
+// the int32 ones, where -1 means all classes
+#define MAX_CLASSES       32
 
-#define CLASSMASK_ALL_PLAYABLE \
+// Custom: WHE custom class support. A class modpak declares its class id here, outside the Classes enum, and extends the
+// hooks below, so its core patch doesn't depend on other modpaks' edits to the enum or the per-class tables.
+
+// Custom: WHE custom class support, the playable classes past the stock ones
+#define CLASSMASK_CUSTOM_PLAYABLE 0
+
+// Custom: WHE custom class support, a class that starts at a higher level and counts against HeroicCharactersPerRealm
+// (Death Knight in stock, where every check named it)
+inline bool IsHeroClass(uint8 classId)
+{
+    return classId == CLASS_DEATH_KNIGHT;
+}
+
+// Custom: WHE custom class support, the stock class whose dodge, parry and miss values a class uses (the per-class
+// tables only hold the stock classes); a class past them without its own pick uses the Warrior's
+inline uint8 GetStatTemplateClass(uint8 classId)
+{
+    return classId <= CLASS_DRUID ? classId : uint8(CLASS_WARRIOR);
+}
+
+// Custom: WHE custom class support, the stock playable classes and CLASSMASK_CUSTOM_PLAYABLE
+#define CLASSMASK_ALL_PLAYABLE (CLASSMASK_STOCK_PLAYABLE | CLASSMASK_CUSTOM_PLAYABLE)
+
+// Custom: WHE custom class support, was CLASSMASK_ALL_PLAYABLE
+#define CLASSMASK_STOCK_PLAYABLE \
     ((1<<(CLASS_WARRIOR-1))|(1<<(CLASS_PALADIN-1))|(1<<(CLASS_HUNTER-1))| \
     (1<<(CLASS_ROGUE-1))  |(1<<(CLASS_PRIEST-1)) |(1<<(CLASS_SHAMAN-1))| \
     (1<<(CLASS_MAGE-1))   |(1<<(CLASS_WARLOCK-1))|(1<<(CLASS_DRUID-1)) | \

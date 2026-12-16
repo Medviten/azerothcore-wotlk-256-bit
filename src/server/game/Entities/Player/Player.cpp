@@ -487,6 +487,12 @@ void Player::CleanupsBeforeDelete(bool finalCleanup)
     Unit::CleanupsBeforeDelete(finalCleanup);
 }
 
+// Custom: WHE custom class support
+uint32 Player::GetClassStartLevel(uint8 classId)
+{
+    return IsHeroClass(classId) ? sWorld->getIntConfig(CONFIG_START_HEROIC_PLAYER_LEVEL) : sWorld->getIntConfig(CONFIG_START_PLAYER_LEVEL);
+}
+
 bool Player::Create(ObjectGuid::LowType guidlow, CharacterCreateInfo* createInfo)
 {
     // FIXME: outfitId not used in player creating
@@ -579,9 +585,10 @@ bool Player::Create(ObjectGuid::LowType guidlow, CharacterCreateInfo* createInfo
     SetUInt32Value(PLAYER_FIELD_YESTERDAY_CONTRIBUTION, 0);
 
     // set starting level
-    uint32 start_level = !IsClass(CLASS_DEATH_KNIGHT, CLASS_CONTEXT_INIT)
-                         ? sWorld->getIntConfig(CONFIG_START_PLAYER_LEVEL)
-                         : sWorld->getIntConfig(CONFIG_START_HEROIC_PLAYER_LEVEL);
+    // Custom: WHE custom class support, GetClassStartLevel (hero classes besides the Death Knight)
+    uint32 start_level = IsClass(CLASS_DEATH_KNIGHT, CLASS_CONTEXT_INIT)
+                         ? sWorld->getIntConfig(CONFIG_START_HEROIC_PLAYER_LEVEL)
+                         : GetClassStartLevel(getClass());
 
     if (GetSession()->HasPermission(rbac::RBAC_PERM_USE_START_GM_LEVEL))
     {
@@ -594,7 +601,8 @@ bool Player::Create(ObjectGuid::LowType guidlow, CharacterCreateInfo* createInfo
 
     InitRunes();
 
-    SetUInt32Value(PLAYER_FIELD_COINAGE, !IsClass(CLASS_DEATH_KNIGHT, CLASS_CONTEXT_INIT)
+    // Custom: WHE custom class support, every hero class gets the heroic money
+    SetUInt32Value(PLAYER_FIELD_COINAGE, !IsClass(CLASS_DEATH_KNIGHT, CLASS_CONTEXT_INIT) && !IsHeroClass(getClass())
                                          ? sWorld->getIntConfig(CONFIG_START_PLAYER_MONEY)
                                          : sWorld->getIntConfig(CONFIG_START_HEROIC_PLAYER_MONEY));
     SetHonorPoints(sWorld->getIntConfig(CONFIG_START_HONOR_POINTS));
@@ -659,7 +667,7 @@ bool Player::Create(ObjectGuid::LowType guidlow, CharacterCreateInfo* createInfo
                 switch (iProto->Spells[0].SpellCategory)
                 {
                     case SPELL_CATEGORY_FOOD:                                // food
-                        count = IsClass(CLASS_DEATH_KNIGHT, CLASS_CONTEXT_INIT) ? 10 : 4;
+                        count = IsClass(CLASS_DEATH_KNIGHT, CLASS_CONTEXT_INIT) || IsHeroClass(getClass()) ? 10 : 4; // Custom: every hero class
                         break;
                     case SPELL_CATEGORY_DRINK:                                // drink
                         count = 2;
@@ -5437,8 +5445,9 @@ void Player::GetDodgeFromAgility(float& diminishing, float& nondiminishing)
     float bonus_agility = GetStat(STAT_AGILITY) - base_agility;
 
     // calculate diminishing (green in char screen) and non-diminishing (white) contribution
-    diminishing = 100.0f * bonus_agility * dodgeRatio->ratio * crit_to_dodge[pclass - 1];
-    nondiminishing = 100.0f * (dodge_base[pclass - 1] + base_agility * dodgeRatio->ratio * crit_to_dodge[pclass - 1]);
+    uint32 const statClass = GetStatTemplateClass(pclass); // Custom: WHE custom class support
+    diminishing = 100.0f * bonus_agility * dodgeRatio->ratio * crit_to_dodge[statClass - 1];
+    nondiminishing = 100.0f * (dodge_base[statClass - 1] + base_agility * dodgeRatio->ratio * crit_to_dodge[statClass - 1]);
 }
 
 float Player::GetSpellCritFromIntellect()

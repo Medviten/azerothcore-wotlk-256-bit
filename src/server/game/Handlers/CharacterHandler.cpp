@@ -449,7 +449,8 @@ void WorldSession::HandleCharCreateOpcode(WorldPacket& recvData)
 
     // speedup check for heroic class disabled case
     uint32 heroic_free_slots = sWorld->getIntConfig(CONFIG_HEROIC_CHARACTERS_PER_REALM);
-    if (heroic_free_slots == 0 && !HasPermission(rbac::RBAC_PERM_SKIP_CHECK_CHARACTER_CREATION_DEATH_KNIGHT) && createInfo->Class == CLASS_DEATH_KNIGHT)
+    // Custom: WHE custom class support, IsHeroClass instead of Death Knight only (also below)
+    if (heroic_free_slots == 0 && !HasPermission(rbac::RBAC_PERM_SKIP_CHECK_CHARACTER_CREATION_DEATH_KNIGHT) && IsHeroClass(createInfo->Class))
     {
         SendCharCreate(CHAR_CREATE_UNIQUE_CLASS_LIMIT);
         return;
@@ -457,7 +458,7 @@ void WorldSession::HandleCharCreateOpcode(WorldPacket& recvData)
 
     // speedup check for heroic class disabled case
     uint32 req_level_for_heroic = sWorld->getIntConfig(CONFIG_CHARACTER_CREATING_MIN_LEVEL_FOR_HEROIC_CHARACTER);
-    if (!HasPermission(rbac::RBAC_PERM_SKIP_CHECK_CHARACTER_CREATION_DEATH_KNIGHT) && createInfo->Class == CLASS_DEATH_KNIGHT
+    if (!HasPermission(rbac::RBAC_PERM_SKIP_CHECK_CHARACTER_CREATION_DEATH_KNIGHT) && IsHeroClass(createInfo->Class)
         && req_level_for_heroic > sWorld->getIntConfig(CONFIG_MAX_PLAYER_LEVEL) && !HasAccountFlag(ACCOUNT_FLAG_DEATH_KNIGHT_OK))
     {
         SendCharCreate(CHAR_CREATE_LEVEL_REQUIREMENT);
@@ -529,7 +530,9 @@ void WorldSession::HandleCharCreateOpcode(WorldPacket& recvData)
             bool hasHeroicReqLevel = (heroicReqLevel == 0) || deathKnightFlagAlreadySet;
             bool allowTwoSideAccounts = !sWorld->IsPvPRealm() || sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_ACCOUNTS) || HasPermission(rbac::RBAC_PERM_TWO_SIDE_CHARACTER_CREATION);
             uint32 skipCinematics = sWorld->getIntConfig(CONFIG_SKIP_CINEMATICS);
-            bool checkDeathKnightReqs = !HasPermission(rbac::RBAC_PERM_SKIP_CHECK_CHARACTER_CREATION_DEATH_KNIGHT) && createInfo->Class == CLASS_DEATH_KNIGHT;
+            // Custom: WHE custom class support, every hero class; HeroicCharactersPerRealm counts characters of the class
+            // being created, so a Death Knight doesn't use up the slot of another hero class
+            bool checkDeathKnightReqs = !HasPermission(rbac::RBAC_PERM_SKIP_CHECK_CHARACTER_CREATION_DEATH_KNIGHT) && IsHeroClass(createInfo->Class);
 
             if (result)
             {
@@ -542,7 +545,7 @@ void WorldSession::HandleCharCreateOpcode(WorldPacket& recvData)
                 if (checkDeathKnightReqs)
                 {
                     uint8 accClass = field[2].Get<uint8>();
-                    if (accClass == CLASS_DEATH_KNIGHT)
+                    if (accClass == createInfo->Class) // Custom: per hero class
                     {
                         if (freeDeathKnightSlots > 0)
                             --freeDeathKnightSlots;
@@ -579,7 +582,7 @@ void WorldSession::HandleCharCreateOpcode(WorldPacket& recvData)
 
                 // search same race for cinematic or same class if need
                 /// @todo check if cinematic already shown? (already logged in?; cinematic field)
-                while ((skipCinematics == 1 && !haveSameRace) || createInfo->Class == CLASS_DEATH_KNIGHT)
+                while ((skipCinematics == 1 && !haveSameRace) || IsHeroClass(createInfo->Class)) // Custom: IsHeroClass
                 {
                     if (!result->NextRow())
                         break;
@@ -593,7 +596,7 @@ void WorldSession::HandleCharCreateOpcode(WorldPacket& recvData)
                     if (checkDeathKnightReqs)
                     {
                         uint8 acc_class = field[2].Get<uint8>();
-                        if (acc_class == CLASS_DEATH_KNIGHT)
+                        if (acc_class == createInfo->Class) // Custom: per hero class
                         {
                             if (freeDeathKnightSlots > 0)
                                 --freeDeathKnightSlots;
@@ -697,7 +700,7 @@ void WorldSession::HandleCharCreateOpcode(WorldPacket& recvData)
             });
         };
 
-        if (allowTwoSideAccounts && !skipCinematics && createInfo->Class != CLASS_DEATH_KNIGHT)
+        if (allowTwoSideAccounts && !skipCinematics && !IsHeroClass(createInfo->Class)) // Custom: IsHeroClass
         {
             finalizeCharacterCreation(PreparedQueryResult(nullptr));
             return;
@@ -705,7 +708,7 @@ void WorldSession::HandleCharCreateOpcode(WorldPacket& recvData)
 
         CharacterDatabasePreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_CHAR_CREATE_INFO);
         stmt->SetData(0, GetAccountId());
-        stmt->SetData(1, (skipCinematics == 1 || createInfo->Class == CLASS_DEATH_KNIGHT) ? 10 : 1);
+        stmt->SetData(1, (skipCinematics == 1 || IsHeroClass(createInfo->Class)) ? 10 : 1); // Custom: IsHeroClass
         queryCallback.WithPreparedCallback(std::move(finalizeCharacterCreation)).SetNextQuery(CharacterDatabase.AsyncQuery(stmt));
     }));
 }

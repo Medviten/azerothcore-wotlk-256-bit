@@ -1135,6 +1135,8 @@ public:
     [[nodiscard]] time_t GetSummonExpireTimer() const { return m_summon_expire; }
 
     bool Create(ObjectGuid::LowType guidlow, CharacterCreateInfo* createInfo);
+    // Custom: WHE custom class support, the level a new character of the class starts at
+    static uint32 GetClassStartLevel(uint8 classId);
 
     void Update(uint32 time) override;
 
