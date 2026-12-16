@@ -739,7 +739,7 @@ void Map::RemovePlayerFromMap(Player* player, bool remove)
 }
 
 void Map::SeamlessTransfer(std::vector<Player*> const& players, std::vector<Creature*> const& creatures, float dx,
-    float dy)
+    float dy, float dz)
 {
     std::vector<WorldObject*> travellers(players.begin(), players.end());
     travellers.insert(travellers.end(), creatures.begin(), creatures.end());
@@ -819,10 +819,10 @@ void Map::SeamlessTransfer(std::vector<Player*> const& players, std::vector<Crea
         obj->SeamlessSetMap(this);
     }
 
-    // Join this map at the same coordinates, shifted when the two maps are in different frames (sea <-> sea).
+    // Join this map at the same coordinates, shifted between frames (sea <-> sea) or stacked maps (dz, Khaz Algar).
     for (WorldObject* obj : travellers)
     {
-        if (dx != 0.0f || dy != 0.0f)
+        if (dx != 0.0f || dy != 0.0f || dz != 0.0f)
         {
             Unit* unit = obj->ToUnit();
 
@@ -830,7 +830,7 @@ void Map::SeamlessTransfer(std::vector<Player*> const& players, std::vector<Crea
             if (!unit->movespline->Finalized())
                 unit->DisableSpline();
 
-            obj->Relocate(obj->GetPositionX() + dx, obj->GetPositionY() + dy);
+            obj->Relocate(obj->GetPositionX() + dx, obj->GetPositionY() + dy, obj->GetPositionZ() + dz);
             unit->m_movementInfo.pos.Relocate(obj->GetPositionX(), obj->GetPositionY(), obj->GetPositionZ(),
                 obj->GetOrientation());
         }
