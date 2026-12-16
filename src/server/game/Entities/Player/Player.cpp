@@ -490,6 +490,9 @@ void Player::CleanupsBeforeDelete(bool finalCleanup)
 // Custom: WHE custom class support
 uint32 Player::GetClassStartLevel(uint8 classId)
 {
+    if (classId == CLASS_DEMON_HUNTER) // Custom: WHE Demon Hunter
+        return sWorld->getIntConfig(CONFIG_START_DEMON_HUNTER_PLAYER_LEVEL);
+
     return IsHeroClass(classId) ? sWorld->getIntConfig(CONFIG_START_HEROIC_PLAYER_LEVEL) : sWorld->getIntConfig(CONFIG_START_PLAYER_LEVEL);
 }
 
@@ -16939,6 +16942,7 @@ std::string Player::GetPlayerName()
 
     switch (getClass())
     {
+        case CLASS_DEMON_HUNTER: color = "|cffA330C9"; break; // Custom: WHE Demon Hunter, retail's colour
         case CLASS_DEATH_KNIGHT: color = "|cffC41F3B"; break;
         case CLASS_DRUID:        color = "|cffFF7D0A"; break;
         case CLASS_HUNTER:       color = "|cffABD473"; break;

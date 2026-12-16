@@ -146,20 +146,26 @@ enum Classes
 // Custom: WHE custom class support. A class modpak declares its class id here, outside the Classes enum, and extends the
 // hooks below, so its core patch doesn't depend on other modpaks' edits to the enum or the per-class tables.
 
+// Custom: WHE Demon Hunter, retail's class id
+constexpr uint8 CLASS_DEMON_HUNTER = 12;
+
 // Custom: WHE custom class support, the playable classes past the stock ones
-#define CLASSMASK_CUSTOM_PLAYABLE 0
+#define CLASSMASK_CUSTOM_PLAYABLE (1<<(CLASS_DEMON_HUNTER-1)) // Custom: WHE Demon Hunter
 
 // Custom: WHE custom class support, a class that starts at a higher level and counts against HeroicCharactersPerRealm
 // (Death Knight in stock, where every check named it)
 inline bool IsHeroClass(uint8 classId)
 {
-    return classId == CLASS_DEATH_KNIGHT;
+    return classId == CLASS_DEATH_KNIGHT || classId == CLASS_DEMON_HUNTER; // Custom: WHE Demon Hunter
 }
 
 // Custom: WHE custom class support, the stock class whose dodge, parry and miss values a class uses (the per-class
 // tables only hold the stock classes); a class past them without its own pick uses the Warrior's
 inline uint8 GetStatTemplateClass(uint8 classId)
 {
+    if (classId == CLASS_DEMON_HUNTER) // Custom: WHE Demon Hunter, the Rogue's (agility, leather, parries)
+        return CLASS_ROGUE;
+
     return classId <= CLASS_DRUID ? classId : uint8(CLASS_WARRIOR);
 }
 

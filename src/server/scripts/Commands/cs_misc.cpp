@@ -2503,6 +2503,9 @@ public:
             case CLASS_DRUID:
                 classStr = "Druid";
                 break;
+            case CLASS_DEMON_HUNTER: // Custom: WHE Demon Hunter
+                classStr = "Demon Hunter";
+                break;
         }
 
         handler->PSendSysMessage(LANG_PINFO_CHR_RACE, (gender == 0 ? handler->GetAcoreString(LANG_CHARACTER_GENDER_MALE) : handler->GetAcoreString(LANG_CHARACTER_GENDER_FEMALE)), raceStr, classStr);

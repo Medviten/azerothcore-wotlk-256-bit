@@ -2207,6 +2207,16 @@ StartPlayerLevel = 1
 StartHeroicPlayerLevel = 55
 
 #
+#    StartDemonHunterPlayerLevel
+#        Description: Starting level for Demon Hunters after creation (WHE). The other hero class rules are the
+#                     Death Knight's: HeroicCharactersPerRealm, CharacterCreating.MinLevelForHeroicCharacter,
+#                     StartHeroicPlayerMoney.
+#        Range:       1-MaxPlayerLevel
+#        Default:     55
+
+StartDemonHunterPlayerLevel = 55
+
+#
 #    SkipCinematics
 #        Description: Disable cinematic intro at first login after character creation.
 #                     Prevents buggy intros in case of custom start location coordinates.
