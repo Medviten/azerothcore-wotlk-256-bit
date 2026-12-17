@@ -61,6 +61,11 @@ struct npc_pet_dk_ebon_gargoyle : ScriptedAI
         _targetGUID.Clear();
     }
 
+    // Custom: the gargoyle never aggroes on its own. When its gazed target dies while it is still engaged,
+    // UpdateVictimWithGaze sets it aggressive, so it attacked every hostile creature in aggro range and pulled extra
+    // mobs. It still attacks the death knight's target and whatever is already fighting it.
+    void MoveInLineOfSight(Unit* /*who*/) override { }
+
     void MovementInform(uint32 type, uint32 point) override
     {
         if (type == POINT_MOTION_TYPE && point == 1)
