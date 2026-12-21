@@ -665,6 +665,12 @@ bool WorldSession::VerifyMovementInfo(MovementInfo const& movementInfo, Player* 
     if (!movementInfo.HasMovementFlag(MOVEMENTFLAG_ONTRANSPORT) && movementInfo.pos.GetExactDist2d(mover) > 10000.0f)
         return false;
 
+    // The same for the shorter ones (the Coreway 1131 yd in z, the Deeprun Tram's entrances 5000 to 9000 yd), but only
+    // just after a handoff, so a mover whose position went astray some other way isn't shut out for good.
+    if (plrMover && plrMover->SeamlessTransferTime && GetMSTimeDiffToNow(plrMover->SeamlessTransferTime) < 5000
+        && !movementInfo.HasMovementFlag(MOVEMENTFLAG_ONTRANSPORT) && movementInfo.pos.GetExactDist(mover) > 1000.0f)
+        return false;
+
     if (movementInfo.HasMovementFlag(MOVEMENTFLAG_ONTRANSPORT))
     {
         // We were teleported, skip packets that were broadcast before teleport

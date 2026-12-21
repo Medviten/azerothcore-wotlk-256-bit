@@ -2647,6 +2647,7 @@ public:
     [[nodiscard]] float GetTotalItemLevel() const;
     float GetAverageItemLevelForDF();
     bool isDebugAreaTriggers;
+    uint32 SeamlessTransferTime = 0; // mod-seamless-ocean: getMSTime() of the last Map::SeamlessTransfer
 
     void ClearWhisperWhiteList() { WhisperList.clear(); }
     void AddWhisperWhiteList(ObjectGuid guid) { WhisperList.push_back(guid); }

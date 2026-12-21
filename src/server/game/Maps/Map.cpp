@@ -743,7 +743,7 @@ void Map::RemovePlayerFromMap(Player* player, bool remove)
 }
 
 void Map::SeamlessTransfer(std::vector<Player*> const& players, std::vector<Creature*> const& creatures, float dx,
-    float dy, float dz)
+    float dy, float dz, float rot)
 {
     std::vector<WorldObject*> travellers(players.begin(), players.end());
     travellers.insert(travellers.end(), creatures.begin(), creatures.end());
@@ -823,10 +823,14 @@ void Map::SeamlessTransfer(std::vector<Player*> const& players, std::vector<Crea
         obj->SeamlessSetMap(this);
     }
 
-    // Join this map at the same coordinates, shifted between frames (sea <-> sea) or stacked maps (dz, Khaz Algar).
+    float const cosRot = std::cos(rot);
+    float const sinRot = std::sin(rot);
+
+    // Join this map at the same coordinates, shifted between frames (sea <-> sea) or stacked maps (dz, Khaz Algar),
+    // and turned where the maps hold the same place at different angles (rot, the Deeprun Tram).
     for (WorldObject* obj : travellers)
     {
-        if (dx != 0.0f || dy != 0.0f || dz != 0.0f)
+        if (dx != 0.0f || dy != 0.0f || dz != 0.0f || rot != 0.0f)
         {
             Unit* unit = obj->ToUnit();
 
@@ -834,7 +838,10 @@ void Map::SeamlessTransfer(std::vector<Player*> const& players, std::vector<Crea
             if (!unit->movespline->Finalized())
                 unit->DisableSpline();
 
-            obj->Relocate(obj->GetPositionX() + dx, obj->GetPositionY() + dy, obj->GetPositionZ() + dz);
+            float const x = obj->GetPositionX();
+            float const y = obj->GetPositionY();
+            obj->Relocate(cosRot * x - sinRot * y + dx, sinRot * x + cosRot * y + dy, obj->GetPositionZ() + dz,
+                Position::NormalizeOrientation(obj->GetOrientation() + rot));
             unit->m_movementInfo.pos.Relocate(obj->GetPositionX(), obj->GetPositionY(), obj->GetPositionZ(),
                 obj->GetOrientation());
         }
@@ -865,6 +872,9 @@ void Map::SeamlessTransfer(std::vector<Player*> const& players, std::vector<Crea
 
     for (Player* player : players)
     {
+        player->SeamlessTransferTime = getMSTime();
+        player->SetFallInformation(GameTime::GetGameTime().count(), player->GetPositionZ()); // the shift is no fall
+
         uint32 newZone, newArea;
         player->GetZoneAndAreaId(newZone, newArea);
         player->UpdateZone(newZone, newArea);

@@ -196,9 +196,10 @@ public:
     static std::unordered_set<uint32>& SeamlessSeaMaps() { static std::unordered_set<uint32> maps; return maps; }
     // mod-seamless-ocean (Kalibro's, from Esteria): moves players and creatures that travel together (a ship, its crew, their
     // pets) to this map at their current coordinates plus (dx, dy) without leaving the world: no teleport, vehicle
-    // exit, aura removal or self re-create. Only while no map is updating (world thread).
+    // exit, aura removal or self re-create. Only while no map is updating (world thread). rot turns them around the
+    // origin first, for two maps holding the same place at different angles (the Deeprun Tram's entrances).
     void SeamlessTransfer(std::vector<Player*> const& players, std::vector<Creature*> const& creatures,
-        float dx = 0.0f, float dy = 0.0f, float dz = 0.0f);
+        float dx = 0.0f, float dy = 0.0f, float dz = 0.0f, float rot = 0.0f);
     virtual void AfterPlayerUnlinkFromMap();
     template<class T> bool AddToMap(T*, bool checkTransport = false);
     template<class T> void RemoveFromMap(T*, bool);
