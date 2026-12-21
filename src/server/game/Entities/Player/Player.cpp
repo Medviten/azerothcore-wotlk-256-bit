@@ -12252,7 +12252,7 @@ void Player::LearnDefaultSkill(uint32 skillId, uint16 rank)
             {
                 skillValue = maxValue;
             }
-            else if (IsClass(CLASS_DEATH_KNIGHT, CLASS_CONTEXT_SKILL))
+            else if (IsClass(CLASS_DEATH_KNIGHT, CLASS_CONTEXT_SKILL) || IsHeroClass(getClass())) // Custom: every hero class
             {
                 skillValue = std::min(std::max<uint16>({ 1, uint16((GetLevel() - 1) * 5) }), maxValue);
             }
@@ -12285,7 +12285,7 @@ void Player::LearnDefaultSkill(uint32 skillId, uint16 rank)
             {
                 skillValue = maxValue;
             }
-            else if (IsClass(CLASS_DEATH_KNIGHT, CLASS_CONTEXT_SKILL))
+            else if (IsClass(CLASS_DEATH_KNIGHT, CLASS_CONTEXT_SKILL) || IsHeroClass(getClass())) // Custom: every hero class
             {
                 skillValue = std::min(std::max<uint16>({ uint16(1), uint16((GetLevel() - 1) * 5) }), maxValue);
             }
