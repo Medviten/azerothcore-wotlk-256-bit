@@ -775,10 +775,26 @@ enum Language
     LANG_GOBLIN_BINARY  = 38,
     LANG_GILNEAN        = 39,                               // Custom: Cataclysm's Gilnean and Goblin (WHE F-151)
     LANG_GOBLIN         = 40,
+    // Custom: retail's languages (WHE F-151)
+    LANG_PANDAREN       = 42,
+    LANG_PANDAREN_ALLIANCE   = 43,
+    LANG_PANDAREN_HORDE      = 44,
+    LANG_SPRITE         = 168,
+    LANG_SHATH_YAR      = 178,
+    LANG_NERGLISH       = 179,
+    LANG_MOONKIN        = 180,
+    LANG_SHALASSIAN     = 181,
+    LANG_THALASSIAN_ALLIANCE = 182,
+    LANG_VULPERA        = 285,
+    LANG_FURBOLG        = 303,
+    LANG_EARTHEN        = 304,
+    LANG_NERUBIAN       = 307,
+    LANG_SANCTUARY      = 308,
+    LANG_HARANI         = 309,
     LANG_ADDON          = 0xFFFFFFFF                        // used by addons, in 2.4.0 not exist, replaced by messagetype?
 };
 
-#define LANGUAGES_COUNT   21                                // Custom: 19 + Gilnean and Goblin
+#define LANGUAGES_COUNT   36                                // Custom: 19 + Gilnean, Goblin and 15 of retail's
 
 enum TeamId : uint8
 {
@@ -3288,7 +3304,13 @@ enum SkillType
     // Custom: Cataclysm's (and retail's) language skills (WHE F-151). MAX_SKILL_TYPE stays 789: it only bounds an
     // item's RequiredSkill, and no item asks for a language
     SKILL_LANG_GILNEAN             = 791,
-    SKILL_LANG_GOBLIN              = 792
+    SKILL_LANG_GOBLIN              = 792,
+    SKILL_LANG_PANDAREN            = 905,
+    SKILL_LANG_SHALASSIAN          = 2464,
+    SKILL_LANG_VULPERA             = 2776,
+    SKILL_LANG_FURBOLG             = 2855,
+    SKILL_LANG_EARTHEN             = 2884,
+    SKILL_LANG_HARANI              = 2987
 };
 
 #define MAX_SKILL_TYPE               789

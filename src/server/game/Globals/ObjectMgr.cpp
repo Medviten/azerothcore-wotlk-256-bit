@@ -254,9 +254,24 @@ LanguageDesc lang_description[LANGUAGES_COUNT] =
     { LANG_ZOMBIE,          0, 0                       },
     { LANG_GNOMISH_BINARY,  0, 0                       },
     { LANG_GOBLIN_BINARY,   0, 0                       },
-    // Custom: Cataclysm's languages; the spells and skills are WHE F-151's DBC rows
+    // Custom: Cataclysm's and retail's languages; the spells and skills are WHE F-151's DBC rows
     { LANG_GILNEAN,     69270, SKILL_LANG_GILNEAN      },
-    { LANG_GOBLIN,      69269, SKILL_LANG_GOBLIN       }
+    { LANG_GOBLIN,      69269, SKILL_LANG_GOBLIN       },
+    { LANG_PANDAREN,   108127, SKILL_LANG_PANDAREN     },
+    { LANG_SHALASSIAN, 262439, SKILL_LANG_SHALASSIAN   },
+    { LANG_VULPERA,    316614, SKILL_LANG_VULPERA      },
+    { LANG_FURBOLG,    400307, SKILL_LANG_FURBOLG      },
+    { LANG_EARTHEN,    421782, SKILL_LANG_EARTHEN      },
+    { LANG_HARANI,    1282215, SKILL_LANG_HARANI       },
+    { LANG_PANDAREN_ALLIANCE,   0, 0                   },
+    { LANG_PANDAREN_HORDE,      0, 0                   },
+    { LANG_THALASSIAN_ALLIANCE, 0, 0                   },
+    { LANG_SPRITE,          0, 0                       },
+    { LANG_SHATH_YAR,       0, 0                       },
+    { LANG_NERGLISH,        0, 0                       },
+    { LANG_MOONKIN,         0, 0                       },
+    { LANG_NERUBIAN,        0, 0                       },
+    { LANG_SANCTUARY,       0, 0                       }
 };
 
 LanguageDesc const* GetLanguageDescByID(uint32 lang)
