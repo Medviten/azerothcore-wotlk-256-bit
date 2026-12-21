@@ -23,6 +23,7 @@
 #include "OutdoorPvPMgr.h"
 #include "Pet.h"
 #include "Player.h"
+#include "StringFormat.h"
 #include "WorldSession.h"
 
 /*********************************************************/
@@ -92,6 +93,11 @@ void Player::PrepareGossipMenu(WorldObject* source, uint32 menuId /*= 0*/, bool 
                 case GOSSIP_OPTION_DUALSPEC_INFO:
                     if (!(GetSpecsCount() == 1 && creature->CanResetTalents(this) && !(GetLevel() < sWorld->getIntConfig(CONFIG_MIN_DUALSPEC_LEVEL))))
                         canTalk = false;
+                    // Custom: past dual spec, the purchase option sells one more spec at a time, up to TalentSpecs.Max
+                    if (!canTalk && itr->second.OptionType == GOSSIP_OPTION_LEARNDUALSPEC && GetSpecsCount() >= MAX_TALENT_SPECS_STOCK &&
+                        GetSpecsCount() < sWorld->getIntConfig(CONFIG_MAX_TALENT_SPECS) && creature->CanResetTalents(this) &&
+                        GetLevel() >= sWorld->getIntConfig(CONFIG_MIN_DUALSPEC_LEVEL))
+                        canTalk = true;
                     break;
                 case GOSSIP_OPTION_UNLEARNTALENTS:
                     if (!creature->CanResetTalents(this))
@@ -200,6 +206,13 @@ void Player::PrepareGossipMenu(WorldObject* source, uint32 menuId /*= 0*/, bool 
                     if (GossipMenuItemsLocale const* gossipMenuLocale = sObjectMgr->GetGossipMenuItemsLocale(MAKE_PAIR32(menuId, itr->second.OptionID)))
                         ObjectMgr::GetLocaleString(gossipMenuLocale->BoxText, locale, strBoxText);
                 }
+            }
+
+            // Custom: the purchase option past dual spec (TalentSpecs.Max); English only, the stock text says "Dual"
+            if (itr->second.OptionType == GOSSIP_OPTION_LEARNDUALSPEC && GetSpecsCount() >= MAX_TALENT_SPECS_STOCK)
+            {
+                strOptionText = Acore::StringFormat("Purchase a Talent Specialization ({} of {})", GetSpecsCount() + 1, sWorld->getIntConfig(CONFIG_MAX_TALENT_SPECS));
+                strBoxText = "Are you sure you wish to purchase another Talent Specialization?";
             }
 
             menu->GetGossipMenu().AddMenuItem(itr->second.OptionID, itr->second.OptionIcon, strOptionText, 0, itr->second.OptionType, strBoxText, itr->second.BoxMoney, itr->second.BoxCoded);
@@ -342,6 +355,15 @@ void Player::OnGossipSelect(WorldObject* source, uint32 gossipListId, uint32 men
                 // Both are also ImplicitTarget self and must be cast by player
                 CastSpell(this, 63680, true, nullptr, nullptr, GetGUID());
                 CastSpell(this, 63624, true, nullptr, nullptr, GetGUID());
+
+                PrepareGossipMenu(source, menuItemData->GossipActionMenuId);
+                SendPreparedGossip(source);
+            }
+            // Custom: one more spec, up to TalentSpecs.Max (UpdateSpecCount teaches its switch spell)
+            else if (GetSpecsCount() >= MAX_TALENT_SPECS_STOCK && GetSpecsCount() < sWorld->getIntConfig(CONFIG_MAX_TALENT_SPECS) &&
+                     GetLevel() >= sWorld->getIntConfig(CONFIG_MIN_DUALSPEC_LEVEL))
+            {
+                UpdateSpecCount(GetSpecsCount() + 1);
 
                 PrepareGossipMenu(source, menuItemData->GossipActionMenuId);
                 SendPreparedGossip(source);

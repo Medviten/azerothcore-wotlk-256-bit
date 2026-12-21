@@ -2279,6 +2279,16 @@ MaxPlayerLevel = 80
 MinDualSpecLevel = 40
 
 #
+#    TalentSpecs.Max
+#        Description: Number of talent specializations a player can have. Above 2, a class trainer
+#                     sells one more at a time, for the dual spec price, from MinDualSpecLevel on.
+#                     Specializations 3 and up need the WHE talent-specs client and spells (F-174).
+#        Range:       2-8
+#        Default:     2 - (Dual Talent Specialization, stock)
+
+TalentSpecs.Max = 2
+
+#
 #    WaterBreath.Timer
 #        Description: The timer for player's breath underwater in milliseconds
 #        Default:     180000 (3 minutes)

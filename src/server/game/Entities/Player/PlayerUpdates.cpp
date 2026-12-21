@@ -2267,8 +2267,12 @@ void Player::UpdateFallInformationIfNeed(MovementInfo const& minfo,
         SetFallInformation(minfo.fallTime, minfo.pos.GetPositionZ());
 }
 
+// Custom: the spells that switch to talent specializations 3-8 (WHE F-174's Spell.dbc rows); 1 and 2 are stock 63645/63644
+static constexpr uint32 ActivateExtraSpecSpells[MAX_TALENT_SPECS - MAX_TALENT_SPECS_STOCK] = { 14999418, 14999419, 14999420, 14999421, 14999422, 14999423 };
+
 void Player::UpdateSpecCount(uint8 count)
 {
+    count = std::min<uint8>(count, MAX_TALENT_SPECS); // Custom: m_Glyphs has MAX_TALENT_SPECS rows
     uint32 curCount = GetSpecsCount();
     if (curCount == count)
         return;
@@ -2283,35 +2287,56 @@ void Player::UpdateSpecCount(uint8 count)
     if (count > curCount)
     {
         _SaveActions(trans); // make sure the button list is cleaned up
-        for (ActionButtonList::iterator itr = m_actionButtons.begin();
-             itr != m_actionButtons.end(); ++itr)
-        {
-            stmt = CharacterDatabase.GetPreparedStatement(CHAR_INS_CHAR_ACTION);
-            stmt->SetData(0, GetGUID().GetCounter());
-            stmt->SetData(1, 1);
-            stmt->SetData(2, itr->first);
-            stmt->SetData(3, itr->second.GetAction());
-            stmt->SetData(4, uint8(itr->second.GetType()));
-            trans->Append(stmt);
-        }
+        // Custom: every new spec starts with the current action bars, not only spec 2
+        for (uint8 spec = curCount; spec < count; ++spec)
+            for (ActionButtonList::iterator itr = m_actionButtons.begin();
+                 itr != m_actionButtons.end(); ++itr)
+            {
+                stmt = CharacterDatabase.GetPreparedStatement(CHAR_INS_CHAR_ACTION);
+                stmt->SetData(0, GetGUID().GetCounter());
+                stmt->SetData(1, spec);
+                stmt->SetData(2, itr->first);
+                stmt->SetData(3, itr->second.GetAction());
+                stmt->SetData(4, uint8(itr->second.GetType()));
+                trans->Append(stmt);
+            }
+
+        // Custom: a fresh spec has no glyphs (m_Glyphs may hold an earlier, removed spec's)
+        for (uint8 spec = curCount; spec < count; ++spec)
+            for (uint8 slot = 0; slot < MAX_GLYPH_SLOT_INDEX; ++slot)
+                m_Glyphs[spec][slot] = 0;
     }
     // Delete spec data for removed spec.
     else if (count < curCount)
     {
         _SaveActions(trans);
 
+        // Custom: removes the bars of the specs past the new count; was every spec but the active one, which then
+        // became spec 0 (the same thing when going back to 1 spec, since ActivateSpec(0) ran above)
         stmt = CharacterDatabase.GetPreparedStatement(
-            CHAR_DEL_CHAR_ACTION_EXCEPT_SPEC);
-        stmt->SetData(0, m_activeSpec);
+            CHAR_DEL_CHAR_ACTION_FROM_SPEC);
+        stmt->SetData(0, count);
         stmt->SetData(1, GetGUID().GetCounter());
         trans->Append(stmt);
-
-        m_activeSpec = 0;
     }
 
     CharacterDatabase.CommitTransaction(trans);
 
     SetSpecsCount(count);
+    SetNeedToSaveGlyphs(true); // Custom: _SaveGlyphs writes a row per spec
+
+    // Custom: the switch spells of specs 3-8 come and go with the specs (63680 teaches the stock two)
+    for (uint8 spec = MAX_TALENT_SPECS_STOCK; spec < MAX_TALENT_SPECS; ++spec)
+    {
+        uint32 spellId = ActivateExtraSpecSpells[spec - MAX_TALENT_SPECS_STOCK];
+        if (spec < count)
+        {
+            if (!HasSpell(spellId))
+                learnSpell(spellId);
+        }
+        else if (HasSpell(spellId))
+            removeSpell(spellId, SPEC_MASK_ALL, false);
+    }
 
     SendTalentsInfoData(false);
 }

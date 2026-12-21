@@ -694,7 +694,8 @@ enum SpellAttr7 : uint32
     SPELL_ATTR7_ALWAYS_CAST_LOG                               = 0x80000000  // TITLE Client indicator (client only)
 };
 
-#define MAX_TALENT_SPECS        2
+#define MAX_TALENT_SPECS        8 // Custom: was 2 (dual spec); TalentSpecs.Max says how many can be bought, 8 fits the 8-bit specMask
+#define MAX_TALENT_SPECS_STOCK  2
 #define MAX_GLYPH_SLOT_INDEX    6
 
 // Custom values
