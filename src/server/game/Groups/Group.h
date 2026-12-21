@@ -25,6 +25,7 @@
 #include "QueryResult.h"
 #include "SharedDefines.h"
 #include <functional>
+#include <unordered_set>
 
 class Battlefield;
 class Battleground;
@@ -129,11 +130,11 @@ enum lfgGroupFlags
     GROUP_LFG_FLAG_IS_HEROIC                = 0x004
 };
 
-enum MailItemOnFullInventory
+enum MailItemOnFullInventoryFlags
 {
-    MAIL_ITEM_ON_FULL_INVENTORY_DISABLED    = 0,
-    MAIL_ITEM_ON_FULL_INVENTORY_LFG_ONLY    = 1,
-    MAIL_ITEM_ON_FULL_INVENTORY_EVERYWHERE  = 2,
+    MAIL_ITEM_ON_FULL_INVENTORY_FLAG_LFG        = 0x1,
+    MAIL_ITEM_ON_FULL_INVENTORY_FLAG_ALL_GROUPS = 0x2,
+    MAIL_ITEM_ON_FULL_INVENTORY_FLAG_RAID       = 0x4,
 };
 
 enum DifficultyPreventionChangeType
@@ -150,17 +151,22 @@ static const uint8 GroupUpdateLength[GROUP_UPDATE_FLAGS_COUNT] = { 0, 2, 2, 2, 1
 class Roll : public LootValidatorRef
 {
 public:
-    Roll(ObjectGuid _guid, LootItem const& li);
+    Roll(ObjectGuid _guid, LootItem const& li, bool _lootedInRaid);
     ~Roll();
     void setLoot(Loot* pLoot);
     Loot* getLoot();
     void targetObjectBuildLink();
+
+    void DisallowNeed(ObjectGuid playerGuid) { _disallowedNeedPlayers.insert(playerGuid); }
+    [[nodiscard]] bool CanPlayerNeed(ObjectGuid playerGuid) const { return !_disallowedNeedPlayers.contains(playerGuid); }
+    [[nodiscard]] bool IsVoteAllowed(ObjectGuid playerGuid, uint8 choice) const;
 
     ObjectGuid itemGUID;
     uint32 itemid;
     int32  itemRandomPropId;
     uint32 itemRandomSuffix;
     uint32 itemCount;
+    bool lootedInRaid;
     typedef std::map<ObjectGuid, RollVote> PlayerVote;
     PlayerVote playerVote;                              //vote position correspond with player position (in group)
     uint8 totalPlayersRolling;
@@ -169,6 +175,9 @@ public:
     uint8 totalPass;
     uint8 itemSlot;
     uint8 rollVoteMask;
+
+private:
+    std::unordered_set<ObjectGuid> _disallowedNeedPlayers;
 };
 
 /** request member stats checken **/
@@ -203,8 +212,8 @@ public:
     bool   LoadGroupFromDB(Field* field);
     void   LoadMemberFromDB(ObjectGuid::LowType guidLow, uint8 memberFlags, uint8 subgroup, uint8 roles);
     bool   AddInvite(Player* player);
-    void   RemoveInvite(Player* player);
-    void   RemoveAllInvites();
+    void   RemoveInvite(Player* player, bool sendCancel = false);
+    void   RemoveAllInvites(bool sendCancel = false);
     bool   AddLeaderInvite(Player* player);
     bool   AddMember(Player* player, uint8 roles = 0);
     bool   RemoveMember(ObjectGuid guid, RemoveMethod const& method = GROUP_REMOVEMETHOD_DEFAULT, ObjectGuid kicker = ObjectGuid::Empty, char const* reason = nullptr);
@@ -306,10 +315,12 @@ public:
     void GroupLoot(Loot* loot, WorldObject* pLootedObject);
     void NeedBeforeGreed(Loot* loot, WorldObject* pLootedObject);
     void MasterLoot(Loot* loot, WorldObject* pLootedObject);
+    [[nodiscard]] bool IsMasterLootCandidate(Player const* player, WorldObject const* lootSource) const;
     Rolls::iterator GetRoll(ObjectGuid Guid);
     void CountTheRoll(Rolls::iterator roll);
     bool CountRollVote(ObjectGuid playerGUID, ObjectGuid Guid, uint8 Choise);
     void EndRoll(Loot* loot);
+    void EndRoll(ObjectGuid lootSourceGuid);
     void RemovePlayerFromRolls(ObjectGuid guid);
 
     // Snapshot of the active rolls, roll is deleted after a roll finishes. Do not cache the pointers across ticks.
@@ -352,6 +363,7 @@ protected:
 
     void AddMemberWithGuid(ObjectGuid guid);
     void ForcedDisband(bool hideDestroy = false);
+    void FinishRollOnTimeout(Rolls::iterator itr);
 
     MemberSlotList      m_memberSlots;
     GroupRefMgr     m_memberMgr;

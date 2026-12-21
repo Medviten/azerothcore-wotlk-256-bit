@@ -17,6 +17,8 @@
 
 #include "Group.h"
 #include "AreaDefines.h"
+#include "ArenaTeam.h"
+#include "ArenaTeamMgr.h"
 #include "Battleground.h"
 #include "BattlegroundMgr.h"
 #include "Config.h"
@@ -40,11 +42,19 @@
 #include "World.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
-#include "ArenaTeam.h"
-#include "ArenaTeamMgr.h"
 
-Roll::Roll(ObjectGuid _guid, LootItem const& li) : itemGUID(_guid), itemid(li.itemid),
-    itemRandomPropId(li.randomPropertyId), itemRandomSuffix(li.randomSuffix), itemCount(li.count),
+namespace
+{
+void SendGroupCancel(Player* player, std::string const& leaderName)
+{
+    WorldPacket data(SMSG_GROUP_CANCEL, leaderName.size() + 1);
+    data << leaderName;
+    player->SendDirectMessage(&data);
+}
+}
+
+Roll::Roll(ObjectGuid _guid, LootItem const& li, bool _lootedInRaid) : itemGUID(_guid), itemid(li.itemid),
+    itemRandomPropId(li.randomPropertyId), itemRandomSuffix(li.randomSuffix), itemCount(li.count), lootedInRaid(_lootedInRaid),
     totalPlayersRolling(0), totalNeed(0), totalGreed(0), totalPass(0), itemSlot(0),
     rollVoteMask(ROLL_ALL_TYPE_NO_DISENCHANT)
 {
@@ -62,6 +72,20 @@ void Roll::setLoot(Loot* pLoot)
 Loot* Roll::getLoot()
 {
     return getTarget();
+}
+
+bool Roll::IsVoteAllowed(ObjectGuid playerGuid, uint8 choice) const
+{
+    if (choice >= MAX_ROLL_TYPE)
+        return false;
+
+    if (!(rollVoteMask & (1 << choice)))
+        return false;
+
+    if (choice == ROLL_NEED && !CanPlayerNeed(playerGuid))
+        return false;
+
+    return true;
 }
 
 static void SendRollWonItemViaMail(Player* player, LootItem const* lootItem, uint32 itemId)
@@ -96,6 +120,23 @@ static void SendRollWonItemViaMail(Player* player, LootItem const* lootItem, uin
     }
 
     player->SendItemRetrievalMail(mailItem);
+}
+
+static bool ShouldMailRollWonItem(Group const* group, Roll const* roll, InventoryResult msg)
+{
+    // Only mail when bags are genuinely full. Unique/max-count failures must
+    // leave the item on the corpse so it can be re-rolled or freely looted.
+    if (msg != EQUIP_ERR_INVENTORY_FULL)
+        return false;
+
+    uint32 mask = sWorld->getIntConfig(CONFIG_LFG_MAIL_ITEM_ON_FULL_INVENTORY);
+    if (mask & MAIL_ITEM_ON_FULL_INVENTORY_FLAG_ALL_GROUPS)
+        return true;
+
+    if ((mask & MAIL_ITEM_ON_FULL_INVENTORY_FLAG_LFG) && group->isLFGGroup())
+        return true;
+
+    return (mask & MAIL_ITEM_ON_FULL_INVENTORY_FLAG_RAID) && roll->lootedInRaid;
 }
 
 Group::Group() : m_leaderName(""), m_groupType(GROUPTYPE_NORMAL),
@@ -383,23 +424,35 @@ bool Group::AddLeaderInvite(Player* player)
     return true;
 }
 
-void Group::RemoveInvite(Player* player)
+void Group::RemoveInvite(Player* player, bool sendCancel /* = false */)
 {
     if (!player)
         return;
 
     m_invitees.erase(player);
 
-    // Clear pending invite from current group, Keep an invite from another group.
+    // Clear pending invite from current group, keep an invite from another group.
     if (player->GetGroupInvite() == this)
+    {
         player->SetGroupInvite(nullptr);
+
+        if (sendCancel && player->GetGUID() != m_leaderGuid)
+            SendGroupCancel(player, m_leaderName);
+    }
 }
 
-void Group::RemoveAllInvites()
+void Group::RemoveAllInvites(bool sendCancel /* = false */)
 {
     for (Player* invitee : m_invitees)
+    {
         if (invitee && invitee->GetGroupInvite() == this)
+        {
             invitee->SetGroupInvite(nullptr);
+
+            if (sendCancel && invitee->GetGUID() != m_leaderGuid)
+                SendGroupCancel(invitee, m_leaderName);
+        }
+    }
 
     m_invitees.clear();
 }
@@ -462,7 +515,15 @@ bool Group::AddMember(Player* player, uint8 roles /* = 0 */)
 
     SubGroupCounterIncrease(subGroup);
 
-    player->SetGroupInvite(nullptr);
+    // The inviting group keeps a raw Player* that would dangle once the player logs out
+    if (Group* invitingGroup = player->GetGroupInvite())
+    {
+        if (invitingGroup != this && !invitingGroup->IsCreated())
+            player->UninviteFromGroup(true);
+        else
+            invitingGroup->RemoveInvite(player, true);
+    }
+
     if (player->GetGroup())
     {
         if (isBGGroup() || isBFGroup()) // if player is in group and he is being added to BG raid group, then call SetBattlegroundRaid()
@@ -769,6 +830,9 @@ bool Group::RemoveMember(ObjectGuid guid, RemoveMethod const& method /*= GROUP_R
     // If group size before player removal <= 2 then disband it
     else
     {
+        // As in the branch above: a player who leaves or is kicked can't win a roll the disband settles
+        RemovePlayerFromRolls(guid);
+
         sScriptMgr->OnGroupRemoveMember(this, guid, method, kicker, reason);
         Disband();
         return false;
@@ -820,6 +884,11 @@ void Group::ChangeLeader(ObjectGuid newLeaderGuid)
 void Group::ForcedDisband(bool hideDestroy /* = false */)
 {
     sScriptMgr->OnGroupDisband(this);
+
+    // Settle open rolls: only CountTheRoll unblocks a rolled item, and the looted object's roll timer
+    // can't once the group is gone, so the item would stay locked
+    while (!RollId.empty())
+        CountTheRoll(RollId.begin());
 
     Player* player;
     uint32 instanceId = 0;
@@ -885,7 +954,7 @@ void Group::ForcedDisband(bool hideDestroy /* = false */)
     RollId.clear();
     m_memberSlots.clear();
 
-    RemoveAllInvites();
+    RemoveAllInvites(true);
 
     if (!isBGGroup() && !isBFGroup())
     {
@@ -966,30 +1035,13 @@ void Group::SendPendingRollsToPlayer(Player* player, Map* map)
 
         // Get remaining time from the loot source object
         uint32 remainingTime = 60000;
-        WorldObject* lootedObject = nullptr;
         if (GameObject* go = loot->sourceGameObject)
-        {
             remainingTime = go->m_groupLootTimer;
-            lootedObject = go;
-        }
         else if (!loot->sourceWorldObjectGUID.IsEmpty())
-        {
             if (Creature* creature = map->GetCreature(loot->sourceWorldObjectGUID))
-            {
                 remainingTime = creature->m_groupLootTimer;
-                lootedObject = creature;
-            }
-        }
 
-        bool canNeed = true;
-        if (GetLootMethod() == NEED_BEFORE_GREED)
-        {
-            ItemTemplate const* proto = sObjectMgr->GetItemTemplate(roll->itemid);
-            if (proto && lootedObject)
-                canNeed = (player->CanRollForItemInLFG(proto, lootedObject) == EQUIP_ERR_OK);
-        }
-
-        SendLootStartRollToPlayer(remainingTime, map->GetId(), player, canNeed, *roll);
+        SendLootStartRollToPlayer(remainingTime, map->GetId(), player, roll->CanPlayerNeed(player->GetGUID()), *roll);
     }
 }
 
@@ -1141,7 +1193,7 @@ void Group::GroupLoot(Loot* loot, WorldObject* pLootedObject)
         if (item->Quality >= uint32(m_lootThreshold))
         {
             ObjectGuid newitemGUID = ObjectGuid::Create<HighGuid::Item>(sObjectMgr->GetGenerator<HighGuid::Item>().Generate());
-            Roll* r = new Roll(newitemGUID, *i);
+            Roll* r = new Roll(newitemGUID, *i, pLootedObject->GetMap()->IsRaid());
 
             //a vector is filled with only near party members
             for (GroupReference* itr = GetFirstMember(); itr != nullptr; itr = itr->next())
@@ -1231,7 +1283,7 @@ void Group::GroupLoot(Loot* loot, WorldObject* pLootedObject)
         }
 
         ObjectGuid newitemGUID = ObjectGuid::Create<HighGuid::Item>(sObjectMgr->GetGenerator<HighGuid::Item>().Generate());
-        Roll* r = new Roll(newitemGUID, *i);
+        Roll* r = new Roll(newitemGUID, *i, pLootedObject->GetMap()->IsRaid());
 
         //a vector is filled with only near party members
         for (GroupReference* itr = GetFirstMember(); itr != nullptr; itr = itr->next())
@@ -1300,7 +1352,7 @@ void Group::NeedBeforeGreed(Loot* loot, WorldObject* lootedObject)
         if (item->Quality >= uint32(m_lootThreshold))
         {
             ObjectGuid newitemGUID = ObjectGuid::Create<HighGuid::Item>(sObjectMgr->GetGenerator<HighGuid::Item>().Generate());
-            Roll* r = new Roll(newitemGUID, *i);
+            Roll* r = new Roll(newitemGUID, *i, lootedObject->GetMap()->IsRaid());
 
             for (GroupReference* itr = GetFirstMember(); itr != nullptr; itr = itr->next())
             {
@@ -1322,6 +1374,9 @@ void Group::NeedBeforeGreed(Loot* loot, WorldObject* lootedObject)
                         vote = PASS;
                         r->totalPass++; // Can't broadcast the pass now. need to wait until all rolling players are known
                     }
+                    else if (vote == NOT_EMITED_YET &&
+                             playerToRoll->CanRollForItemInLFG(item, lootedObject) != EQUIP_ERR_OK)
+                        r->DisallowNeed(playerToRoll->GetGUID());
 
                     r->playerVote[playerToRoll->GetGUID()] = vote;
                 }
@@ -1349,7 +1404,7 @@ void Group::NeedBeforeGreed(Loot* loot, WorldObject* lootedObject)
                     if (itr->second == PASS)
                         SendLootRoll(newitemGUID, p->GetGUID(), 128, ROLL_PASS, *r);
                     else
-                        SendLootStartRollToPlayer(60000, lootedObject->GetMapId(), p, p->CanRollForItemInLFG(item, lootedObject) == EQUIP_ERR_OK, *r);
+                        SendLootStartRollToPlayer(60000, lootedObject->GetMapId(), p, r->CanPlayerNeed(itr->first), *r);
                 }
 
                 RollId.push_back(r);
@@ -1379,7 +1434,7 @@ void Group::NeedBeforeGreed(Loot* loot, WorldObject* lootedObject)
 
         item = sObjectMgr->GetItemTemplate(i->itemid);
         ObjectGuid newitemGUID = ObjectGuid::Create<HighGuid::Item>(sObjectMgr->GetGenerator<HighGuid::Item>().Generate());
-        Roll* r = new Roll(newitemGUID, *i);
+        Roll* r = new Roll(newitemGUID, *i, lootedObject->GetMap()->IsRaid());
 
         for (GroupReference* itr = GetFirstMember(); itr != nullptr; itr = itr->next())
         {
@@ -1397,6 +1452,9 @@ void Group::NeedBeforeGreed(Loot* loot, WorldObject* lootedObject)
                     vote = PASS;
                     r->totalPass++; // Can't broadcast the pass now. need to wait until all rolling players are known
                 }
+                else if (vote == NOT_EMITED_YET &&
+                         playerToRoll->CanRollForItemInLFG(item, lootedObject) != EQUIP_ERR_OK)
+                    r->DisallowNeed(playerToRoll->GetGUID());
 
                 r->playerVote[playerToRoll->GetGUID()] = vote;
             }
@@ -1419,7 +1477,7 @@ void Group::NeedBeforeGreed(Loot* loot, WorldObject* lootedObject)
                 if (itr->second == PASS)
                     SendLootRoll(newitemGUID, p->GetGUID(), 128, ROLL_PASS, *r);
                 else
-                    SendLootStartRollToPlayer(60000, lootedObject->GetMapId(), p, p->CanRollForItemInLFG(item, lootedObject) == EQUIP_ERR_OK, *r);
+                    SendLootStartRollToPlayer(60000, lootedObject->GetMapId(), p, r->CanPlayerNeed(itr->first), *r);
             }
 
             RollId.push_back(r);
@@ -1438,6 +1496,17 @@ void Group::NeedBeforeGreed(Loot* loot, WorldObject* lootedObject)
         else
             delete r;
     }
+}
+
+bool Group::IsMasterLootCandidate(Player const* player, WorldObject const* lootSource) const
+{
+    if (!player || !lootSource || !player->IsInWorld() || player->GetGroup() != this)
+        return false;
+
+    if (player->IsAtLootRewardDistance(lootSource))
+        return true;
+
+    return !lootSource->GetAllowedLooters().empty() && lootSource->HasAllowedLooter(player->GetGUID());
 }
 
 void Group::MasterLoot(Loot* loot, WorldObject* pLootedObject)
@@ -1461,23 +1530,11 @@ void Group::MasterLoot(Loot* loot, WorldObject* pLootedObject)
     }
 
     std::vector<Player*> looters;
-    bool hasAllowedLooters = !pLootedObject->GetAllowedLooters().empty();
     for (GroupReference* itr = GetFirstMember(); itr != nullptr; itr = itr->next())
     {
         Player* looter = itr->GetSource();
-        if (!looter->IsInWorld())
-        {
-            continue;
-        }
-
-        bool canLoot = looter->IsAtLootRewardDistance(pLootedObject);
-        if (!canLoot && hasAllowedLooters)
-            canLoot = pLootedObject->HasAllowedLooter(looter->GetGUID());
-
-        if (canLoot)
-        {
+        if (IsMasterLootCandidate(looter, pLootedObject))
             looters.push_back(looter);
-        }
     }
 
     WorldPacket data(SMSG_LOOT_MASTER_LIST, 1 + looters.size() * (1 + 8));
@@ -1499,18 +1556,19 @@ bool Group::CountRollVote(ObjectGuid playerGUID, ObjectGuid Guid, uint8 Choice)
     Rolls::iterator rollI = GetRoll(Guid);
     if (rollI == RollId.end())
         return false;
+
     Roll* roll = *rollI;
 
     Roll::PlayerVote::iterator itr = roll->playerVote.find(playerGUID);
     // this condition means that player joins to the party after roll begins
-    // Xinef: if choice == MAX_ROLL_TYPE, player was removed from the map in removefromgroup
-    // Xinef: itr can be invalid as it is not used below
-    if (Choice < MAX_ROLL_TYPE && itr == roll->playerVote.end())
+    if (itr == roll->playerVote.end() || itr->second != NOT_EMITED_YET)
         return false;
 
-    if (roll->getLoot())
-        if (roll->getLoot()->items.empty())
-            return false;
+    if (!roll->IsVoteAllowed(playerGUID, Choice))
+        return false;
+
+    if (Loot* loot = roll->getLoot(); loot && loot->items.empty() && loot->quest_items.empty())
+        return false;
 
     switch (Choice)
     {
@@ -1537,11 +1595,28 @@ bool Group::CountRollVote(ObjectGuid playerGUID, ObjectGuid Guid, uint8 Choice)
     }
 
     if (roll->totalPass + roll->totalNeed + roll->totalGreed >= roll->totalPlayersRolling)
-    {
         CountTheRoll(rollI);
-        return true;
+
+    return true;
+}
+
+void Group::FinishRollOnTimeout(Rolls::iterator itr)
+{
+    Roll* roll = *itr;
+    if (roll->isValid())
+    {
+        for (auto& [playerGuid, vote] : roll->playerVote)
+        {
+            if (vote != NOT_EMITED_YET)
+                continue;
+
+            vote = PASS;
+            ++roll->totalPass;
+            SendLootRoll(roll->itemGUID, playerGuid, 128, ROLL_PASS, *roll);
+        }
     }
-    return false;
+
+    CountTheRoll(itr);
 }
 
 //called when roll timer expires
@@ -1551,18 +1626,22 @@ void Group::EndRoll(Loot* pLoot)
     {
         if ((*itr)->getLoot() == pLoot)
         {
-            Roll* roll = *itr;
-            for (auto& [playerGuid, vote] : roll->playerVote)
-            {
-                if (vote != NOT_EMITED_YET)
-                    continue;
+            FinishRollOnTimeout(itr);
+            itr = RollId.begin();
+        }
+        else
+            ++itr;
+    }
+}
 
-                vote = PASS;
-                ++roll->totalPass;
-                SendLootRoll(roll->itemGUID, playerGuid, 128, ROLL_PASS, *roll);
-            }
-
-            CountTheRoll(itr);
+void Group::EndRoll(ObjectGuid lootSourceGuid)
+{
+    for (Rolls::iterator itr = RollId.begin(); itr != RollId.end();)
+    {
+        Loot* loot = (*itr)->getLoot();
+        if (!loot || loot->sourceWorldObjectGUID == lootSourceGuid)
+        {
+            FinishRollOnTimeout(itr);
             itr = RollId.begin();
         }
         else
@@ -1594,8 +1673,13 @@ void Group::RemovePlayerFromRolls(ObjectGuid guid)
 
         roll->playerVote.erase(itr2);
 
-        if (CountRollVote(guid, roll->itemGUID, MAX_ROLL_TYPE))
+        Loot* loot = roll->getLoot();
+        bool const hasItems = loot && (!loot->items.empty() || !loot->quest_items.empty());
+        if (!loot || (hasItems && roll->totalPass + roll->totalNeed + roll->totalGreed >= roll->totalPlayersRolling))
+        {
+            CountTheRoll(it);
             it = RollId.begin();
+        }
         else
             ++it;
     }
@@ -1666,10 +1750,7 @@ void Group::CountTheRoll(Rolls::iterator rollI)
                     }
                     else
                     {
-                        uint32 mailOnFull = sWorld->getIntConfig(CONFIG_LFG_MAIL_ITEM_ON_FULL_INVENTORY);
-                        // Only mail when bags are genuinely full. Unique/max-count failures must
-                        // leave the item on the corpse so it can be re-rolled or freely looted.
-                        if (msg == EQUIP_ERR_INVENTORY_FULL && (mailOnFull == MAIL_ITEM_ON_FULL_INVENTORY_EVERYWHERE || (mailOnFull == MAIL_ITEM_ON_FULL_INVENTORY_LFG_ONLY && isLFGGroup())))
+                        if (ShouldMailRollWonItem(this, roll, msg))
                         {
                             item->is_looted = true;
                             roll->getLoot()->NotifyItemRemoved(roll->itemSlot);
@@ -1750,10 +1831,7 @@ void Group::CountTheRoll(Rolls::iterator rollI)
                         }
                         else
                         {
-                            uint32 mailOnFull = sWorld->getIntConfig(CONFIG_LFG_MAIL_ITEM_ON_FULL_INVENTORY);
-                            // Only mail when bags are genuinely full. Unique/max-count failures must
-                            // leave the item on the corpse so it can be re-rolled or freely looted.
-                            if (msg == EQUIP_ERR_INVENTORY_FULL && (mailOnFull == MAIL_ITEM_ON_FULL_INVENTORY_EVERYWHERE || (mailOnFull == MAIL_ITEM_ON_FULL_INVENTORY_LFG_ONLY && isLFGGroup())))
+                            if (ShouldMailRollWonItem(this, roll, msg))
                             {
                                 item->is_looted = true;
                                 roll->getLoot()->NotifyItemRemoved(roll->itemSlot);

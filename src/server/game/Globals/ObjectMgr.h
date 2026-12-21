@@ -41,6 +41,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <unordered_set>
 #include "PhaseMgr.h" // F-194 PhaseDefinitionStore
 
 class Item;
@@ -793,6 +794,7 @@ public:
     ItemTemplate const* GetItemTemplate(uint32 entry);
     [[nodiscard]] ItemTemplateContainer const* GetItemTemplateStore() const { return &_itemTemplateStore; }
     [[nodiscard]] std::vector<ItemTemplate*> const* GetItemTemplateStoreFast() const { return &_itemTemplateStoreFast; }
+    [[nodiscard]] bool IsItemObtainSpell(uint32 spellId) const { return _itemObtainSpells.contains(spellId); }
 
     uint32 GetModelForTotem(SummonSlot totemSlot, Races race) const;
 
@@ -1343,6 +1345,10 @@ public:
         if (itr == _questLocaleStore.end()) return nullptr;
         return &itr->second;
     }
+
+    // For unit testing - allows populating quest locales without database
+    void AddQuestLocaleForTest(uint32 entry, LocaleConstant locale, std::string title);
+    void RemoveQuestLocaleForTest(uint32 entry);
     [[nodiscard]] GossipMenuItemsLocale const* GetGossipMenuItemsLocale(uint32 entry) const
     {
         GossipMenuItemsLocaleContainer::const_iterator itr = _gossipMenuItemsLocaleStore.find(entry);
@@ -1414,6 +1420,8 @@ public:
     }
     [[nodiscard]] std::string GetAcoreString(uint32 entry, LocaleConstant locale) const;
     [[nodiscard]] std::string GetAcoreStringForDBCLocale(uint32 entry) const { return GetAcoreString(entry, DBCLocaleIndex); }
+    void AddAcoreStringForTest(uint32 entry, LocaleConstant locale, std::string content);
+    void RemoveAcoreStringForTest(uint32 entry);
     [[nodiscard]] LocaleConstant GetDBCLocaleIndex() const { return DBCLocaleIndex; }
     void SetDBCLocaleIndex(LocaleConstant locale) { DBCLocaleIndex = locale; }
 
@@ -1446,6 +1454,9 @@ public:
     static PetNameInvalidReason CheckPetName(std::string_view name);
     static bool IsValidCharterName(std::string_view name);
     static bool IsValidChannelName(std::string const& name);
+
+    // highest quest RequiredSkillPoints that is valid data, independent of a lowered MaxPlayerLevel
+    static uint32 GetMaxQuestRequiredSkillPoints();
 
     static bool CheckDeclinedNames(std::wstring w_ownname, DeclinedName const& names);
 
@@ -1704,6 +1715,7 @@ private:
     BroadcastTextContainer _broadcastTextStore;
     ItemTemplateContainer _itemTemplateStore;
     std::vector<ItemTemplate*> _itemTemplateStoreFast; // pussywizard
+    std::unordered_set<uint32> _itemObtainSpells; // spells any item template casts on obtain
     ItemLocaleContainer _itemLocaleStore;
     ItemSetNameLocaleContainer _itemSetNameLocaleStore;
     QuestLocaleContainer _questLocaleStore;
