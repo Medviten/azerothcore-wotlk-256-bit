@@ -24,6 +24,7 @@ void AddSC_wandering_isle_start(); // Custom: F-134 Wandering Isle start
 void AddSC_wandering_isle(); // Custom: F-134 Wandering Isle scripts
 void AddSC_exiles_reach_start(); // Custom: F-137 Exile's Reach start
 void AddSC_exiles_reach(); // Custom: F-137 Exile's Reach scripts
+void AddSC_mardum(); // Custom: F-179 Mardum, the Demon Hunter's opening
 
 // The name of this function should match:
 // void Add${NameOfDirectory}Scripts()
@@ -37,4 +38,5 @@ void AddCustomScripts()
     AddSC_wandering_isle();
     AddSC_exiles_reach_start();
     AddSC_exiles_reach();
+    AddSC_mardum();
 }
