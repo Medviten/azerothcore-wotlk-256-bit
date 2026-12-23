@@ -46,6 +46,10 @@ void GridObjectLoader::LoadCreatures(CellGuidSet const& guid_set, Map* map)
         if (cData && !map->IsSpawnGroupActive(cData->spawnGroupId))
             continue;
 
+        // Custom: F-180, lazy phase spawns load when a player in their phases is near (Map::UpdateLazyPhaseSpawns)
+        if (cData && map->IsLazyPhaseSpawn(cData->phaseMask))
+            continue;
+
         // Skip pool members this map's pool state has not rolled as spawned
         if (cData && cData->poolId && !map->GetPoolData().IsSpawnedObject<Creature>(guid))
             continue;
@@ -83,6 +87,10 @@ void GridObjectLoader::LoadGameObjects(CellGuidSet const& guid_set, Map* map)
 
         // Skip spawns whose spawn group is not active on this map
         if (data && !map->IsSpawnGroupActive(data->spawnGroupId))
+            continue;
+
+        // Custom: F-180, lazy phase spawns load when a player in their phases is near (Map::UpdateLazyPhaseSpawns)
+        if (data && map->IsLazyPhaseSpawn(data->phaseMask))
             continue;
 
         // Skip pool members this map's pool state has not rolled as spawned
