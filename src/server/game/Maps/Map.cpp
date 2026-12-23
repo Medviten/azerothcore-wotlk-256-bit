@@ -878,6 +878,7 @@ void Map::SeamlessTransfer(std::vector<Player*> const& players, std::vector<Crea
         uint32 newZone, newArea;
         player->GetZoneAndAreaId(newZone, newArea);
         player->UpdateZone(newZone, newArea);
+        SendInitTransports(player); // transports (the tram cars, boats) skip grid visibility, as in AddPlayerToMap
         sScriptMgr->OnPlayerEnterMap(this, player);
     }
 
