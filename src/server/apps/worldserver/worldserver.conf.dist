@@ -1425,6 +1425,21 @@ CheckGameObjectLoS = 1
 PreloadAllNonInstancedMapGrids = 0
 
 #
+#    Phasing.LazyLoadMask
+#        Description: Phase bits whose spawns load only where needed, to save memory (WHE modpak F-180).
+#                     A creature or object spawn all of whose phase bits are in the mask is left out
+#                     when its grid loads, and spawned while a player in one of its phases (an aura
+#                     phase, or a GM) is in that grid or a neighbouring one, checked every second.
+#                     Five minutes after no such player is near any more, it is removed again; its
+#                     respawn time is kept. Respawns and spawn groups wait for it the same way.
+#                     Spawns in phase 1 always load as usual. Decimal, e.g. 1879048192 = 0x70000000,
+#                     the Cataclysm (F-175), Turtle (F-161) and Forever (F-178) phases.
+#        Range:       Any mask without phase 1 (bit 0x1); a mask with it is rejected, using the default
+#        Default:     0 - (Disabled, every spawn loads with its grid, stock behaviour)
+
+Phasing.LazyLoadMask = 0
+
+#
 #     DontCacheRandomMovementPaths
 #        Description: Random movement paths (calculated using MoveMaps) can be cached to save cpu time,
 #                     but this may use up considerable amount of memory and can be prevented by setting this option to 1.

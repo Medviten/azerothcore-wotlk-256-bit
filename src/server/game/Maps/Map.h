@@ -463,6 +463,13 @@ public:
     bool SpawnGroupSpawn(uint32 groupId, bool ignoreRespawn = false, bool force = false);
     bool SpawnGroupDespawn(uint32 groupId, bool deleteRespawnTimes = false);
     [[nodiscard]] bool IsSpawnGroupActive(uint32 groupId) const;
+    // Custom: F-180, a spawn all of whose phases are in Phasing.LazyLoadMask loads only while a player in one of them
+    // is near its grid
+    [[nodiscard]] bool IsLazyPhaseSpawn(uint32 phaseMask) const
+    {
+        return _lazyPhaseMask && phaseMask && !(phaseMask & ~_lazyPhaseMask);
+    }
+    [[nodiscard]] bool IsSpawnPhaseLoaded(float x, float y, uint32 phaseMask) const;
     void ProcessRespawns();
     void ProcessCreatureRespawn(ObjectGuid::LowType spawnId);
     void ProcessGameObjectRespawn(ObjectGuid::LowType spawnId);
@@ -692,6 +699,24 @@ private:
 
     std::unordered_set<uint32> _toggledSpawnGroupIds;
     uint32 _respawnCheckTimer{0};
+
+    // Custom: F-180 lazy phase spawns, per grid: the lazy phases loaded and how long no player in all of them was near
+    struct LazyPhaseGrid
+    {
+        uint32 LoadedPhases{0};
+        uint32 IdleTime{0};
+    };
+    // A lazy phase spawn in one of `phases` and none of `excludedPhases`
+    [[nodiscard]] bool IsLazyPhaseSpawnIn(uint32 phaseMask, uint32 phases, uint32 excludedPhases) const
+    {
+        return IsLazyPhaseSpawn(phaseMask) && (phaseMask & phases) && !(phaseMask & excludedPhases);
+    }
+    void UpdateLazyPhaseSpawns(uint32 diff);
+    void LoadLazyPhaseSpawns(uint32 gridId, uint32 phases, uint32 loadedPhases);
+    void UnloadLazyPhaseSpawns(uint32 gridId, uint32 phases, uint32 keptPhases);
+    std::unordered_map<uint32, LazyPhaseGrid> _lazyPhaseGrids;
+    uint32 _lazyPhaseMask{0};
+    uint32 _lazyPhaseTimer{0};
 
     std::unordered_map<uint32, uint32> _zonePlayerCountMap;
 

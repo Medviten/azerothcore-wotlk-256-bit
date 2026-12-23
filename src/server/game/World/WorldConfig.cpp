@@ -671,6 +671,8 @@ void WorldConfig::BuildConfigCache()
 
     // Preload all grids of all non-instanced maps
     SetConfigValue<bool>(CONFIG_PRELOAD_ALL_NON_INSTANCED_MAP_GRIDS, "PreloadAllNonInstancedMapGrids", false);
+    // Custom: F-180, phase 1 (every spawn players see by default) can't be lazy
+    SetConfigValue<uint32>(CONFIG_LAZY_PHASE_MASK, "Phasing.LazyLoadMask", 0, ConfigValueCache::Reloadable::No, [](uint32 const& value) { return !(value & PHASEMASK_NORMAL); }, "phase 1 not set");
 
     // ICC buff override
     SetConfigValue<uint32>(CONFIG_ICC_BUFF_HORDE, "ICC.Buff.Horde", 73822);
