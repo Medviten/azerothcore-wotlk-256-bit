@@ -1350,7 +1350,21 @@ enum Opcodes : uint16
     SMSG_RESEARCH_COMPLETE                          = 0x529,
     CMSG_REQUEST_RESEARCH_HISTORY                   = 0x52A,
     SMSG_RESEARCH_SETUP_HISTORY                     = 0x52B,
-    NUM_MSG_TYPES                                   = 0x52C
+    // Custom: player housing (mod-esteria-housing, WHE F-181), Kalibros's numbers; 0x52C-0x536 are unused
+    CMSG_ESTERIA_HOUSING_HELLO                      = 0x537,
+    SMSG_ESTERIA_HOUSING_HELLO                      = 0x538,
+    CMSG_ESTERIA_HOUSING_CATALOG                    = 0x539,
+    SMSG_ESTERIA_HOUSING_CATALOG                    = 0x53A,
+    CMSG_ESTERIA_HOUSING_EDIT                       = 0x53B,
+    SMSG_ESTERIA_HOUSING_EDIT_ACK                   = 0x53C,
+    CMSG_ESTERIA_HOUSING_ENTER                      = 0x53D,
+    SMSG_ESTERIA_HOUSING_STATE                      = 0x53E,
+    CMSG_ESTERIA_HOUSING_ACTION                     = 0x53F,
+    SMSG_ESTERIA_HOUSING_PLOT                       = 0x540,
+    SMSG_ESTERIA_HOUSING_LAYOUT                     = 0x541,
+    SMSG_ESTERIA_HOUSING_NEIGHBORHOOD               = 0x542,
+    SMSG_ESTERIA_HOUSING_COMMERCE                   = 0x543,
+    NUM_MSG_TYPES                                   = 0x544
 };
 
 enum OpcodeMisc : uint16

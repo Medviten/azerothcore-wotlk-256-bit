@@ -1449,6 +1449,20 @@ void OpcodeTable::Initialize()
     /*0x529*/ DEFINE_SERVER_OPCODE_HANDLER(SMSG_RESEARCH_COMPLETE,                                  STATUS_NEVER);
     /*0x52A*/ DEFINE_HANDLER(CMSG_REQUEST_RESEARCH_HISTORY,                                         STATUS_LOGGEDIN,   PROCESS_THREADUNSAFE,   &WorldSession::HandleRequestResearchHistoryOpcode       );
     /*0x52B*/ DEFINE_SERVER_OPCODE_HANDLER(SMSG_RESEARCH_SETUP_HISTORY,                             STATUS_NEVER);
+    // Custom: player housing (mod-esteria-housing, WHE F-181), forwarded through EsteriaHousingHooks
+    /*0x537*/ DEFINE_HANDLER(CMSG_ESTERIA_HOUSING_HELLO,                                                      STATUS_LOGGEDIN,   PROCESS_THREADUNSAFE,   &WorldSession::HandleEsteriaHousingOpcode               );
+    /*0x538*/ DEFINE_SERVER_OPCODE_HANDLER(SMSG_ESTERIA_HOUSING_HELLO,                                         STATUS_NEVER);
+    /*0x539*/ DEFINE_HANDLER(CMSG_ESTERIA_HOUSING_CATALOG,                                                    STATUS_LOGGEDIN,   PROCESS_THREADUNSAFE,   &WorldSession::HandleEsteriaHousingOpcode               );
+    /*0x53A*/ DEFINE_SERVER_OPCODE_HANDLER(SMSG_ESTERIA_HOUSING_CATALOG,                                       STATUS_NEVER);
+    /*0x53B*/ DEFINE_HANDLER(CMSG_ESTERIA_HOUSING_EDIT,                                                       STATUS_LOGGEDIN,   PROCESS_THREADUNSAFE,   &WorldSession::HandleEsteriaHousingOpcode               );
+    /*0x53C*/ DEFINE_SERVER_OPCODE_HANDLER(SMSG_ESTERIA_HOUSING_EDIT_ACK,                                      STATUS_NEVER);
+    /*0x53D*/ DEFINE_HANDLER(CMSG_ESTERIA_HOUSING_ENTER,                                                      STATUS_LOGGEDIN,   PROCESS_THREADUNSAFE,   &WorldSession::HandleEsteriaHousingOpcode               );
+    /*0x53E*/ DEFINE_SERVER_OPCODE_HANDLER(SMSG_ESTERIA_HOUSING_STATE,                                         STATUS_NEVER);
+    /*0x53F*/ DEFINE_HANDLER(CMSG_ESTERIA_HOUSING_ACTION,                                                     STATUS_LOGGEDIN,   PROCESS_THREADUNSAFE,   &WorldSession::HandleEsteriaHousingOpcode               );
+    /*0x540*/ DEFINE_SERVER_OPCODE_HANDLER(SMSG_ESTERIA_HOUSING_PLOT,                                          STATUS_NEVER);
+    /*0x541*/ DEFINE_SERVER_OPCODE_HANDLER(SMSG_ESTERIA_HOUSING_LAYOUT,                                        STATUS_NEVER);
+    /*0x542*/ DEFINE_SERVER_OPCODE_HANDLER(SMSG_ESTERIA_HOUSING_NEIGHBORHOOD,                                  STATUS_NEVER);
+    /*0x543*/ DEFINE_SERVER_OPCODE_HANDLER(SMSG_ESTERIA_HOUSING_COMMERCE,                                      STATUS_NEVER);
 
 #undef DEFINE_HANDLER
 #undef DEFINE_SERVER_OPCODE_HANDLER

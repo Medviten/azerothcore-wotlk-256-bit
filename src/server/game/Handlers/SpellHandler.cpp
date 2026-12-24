@@ -15,6 +15,7 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "EsteriaHousingHooks.h" // Custom: player housing
 #include "DBCStores.h"
 #include "GameObjectAI.h"
 #include "Log.h"
@@ -871,6 +872,10 @@ void WorldSession::HandleMirrorImageDataRequest(WorldPacket& recvData)
     // Get unit for which data is needed by client
     Unit* unit = ObjectAccessor::GetUnit(*_player, guid);
     if (!unit)
+        return;
+
+    // Custom: a housing merchant's look comes from mod-esteria-housing (WHE F-181)
+    if (auto housing = EsteriaHousingHooks::MirrorImage.load(); housing && housing(_player, unit))
         return;
 
     if (!unit->HasCloneCasterAura())

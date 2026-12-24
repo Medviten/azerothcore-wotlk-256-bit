@@ -758,6 +758,8 @@ public:                                                 // opcodes handlers
     // Custom: Archaeology (WHE F-150), in Skills/Archaeology.cpp
     void HandleResearchSolveOpcode(WorldPacket& recvData);
     void HandleRequestResearchHistoryOpcode(WorldPacket& recvData);
+    // Custom: player housing, forwarded to mod-esteria-housing (Handlers/EsteriaHousingHooks.h)
+    void HandleEsteriaHousingOpcode(WorldPacket& recvData);
     void HandlePlayerLoginFromDB(LoginQueryHolder const& holder);
     void HandlePlayerLoginToCharInWorld(Player* pCurrChar);
     void HandlePlayerLoginToCharOutOfWorld(Player* pCurrChar);

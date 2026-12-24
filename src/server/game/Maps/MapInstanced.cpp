@@ -16,6 +16,7 @@
  */
 
 #include "MapInstanced.h"
+#include "EsteriaHousingHooks.h" // Custom: player housing
 #include "Battleground.h"
 #include "Group.h"
 #include "InstanceSaveMgr.h"
@@ -134,6 +135,14 @@ Map* MapInstanced::CreateInstanceForPlayer(const uint32 mapId, Player* player)
                 return nullptr;
             }
         }
+    }
+    // Custom: mod-esteria-housing (WHE F-181): owners and visitors share the owner's instance regardless of binds or groups.
+    else if (EsteriaHousingHooks::InstancePicker pick = EsteriaHousingHooks::Instance.load();
+             uint32 houseInstanceId = pick ? pick(player, mapId) : 0)
+    {
+        map = FindInstanceMap(houseInstanceId);
+        if (!map)
+            map = CreateInstance(houseInstanceId, nullptr, DUNGEON_DIFFICULTY_NORMAL, player);
     }
     else
     {
