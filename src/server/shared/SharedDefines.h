@@ -134,7 +134,7 @@ enum Classes
     CLASS_SHAMAN        = 7, // TITLE Shaman
     CLASS_MAGE          = 8, // TITLE Mage
     CLASS_WARLOCK       = 9, // TITLE Warlock
-    CLASS_HERO          = 10, // TITLE Hero
+    //CLASS_UNK           = 10,
     CLASS_DRUID         = 11 // TITLE Druid
 };
 
@@ -142,6 +142,9 @@ enum Classes
 // Custom: WHE custom class support, class ids up to 31 (stock 12): every class mask is 32 bits, and bit 31 is the sign of
 // the int32 ones, where -1 means all classes
 #define MAX_CLASSES       32
+
+// Custom: WHE F-100, the class that can learn from any trainer (10 until the Monk took retail's id)
+constexpr uint8 CLASS_HERO = 15;
 
 // Custom: WHE custom class support. A class modpak declares its class id here, outside the Classes enum, and extends the
 // hooks below, so its core patch doesn't depend on other modpaks' edits to the enum or the per-class tables.

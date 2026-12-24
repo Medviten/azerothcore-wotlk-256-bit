@@ -1141,7 +1141,7 @@ public:
     static bool BuildEnumData(PreparedQueryResult result, WorldPacket* data);
 
     [[nodiscard]] bool IsClass(Classes playerClass, ClassContext context = CLASS_CONTEXT_NONE) const override;
-    // Custom: WHE F-100. Whether a Hero (class 10) counts as playerClass in this context; nullopt = it doesn't
+    // Custom: WHE F-100. Whether a Hero counts as playerClass in this context; nullopt = it doesn't
     [[nodiscard]] Optional<bool> IsClassAsHero(Classes playerClass, ClassContext context) const;
 
     void SetInWater(bool apply);
