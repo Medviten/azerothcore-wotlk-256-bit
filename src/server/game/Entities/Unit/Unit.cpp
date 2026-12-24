@@ -12358,6 +12358,8 @@ uint32 Unit::GetCreatePowers(Powers power) const
         case POWER_ENERGY:
             return 100;
         case POWER_HAPPINESS:
+            if (IsPlayer()) // Custom: WHE F-004, a Monk's Chi (4) in the player's unused Happiness slot, in thousandths as the client shows it
+                return getClass() == CLASS_MONK ? 4000 : 0;
             return (IsPlayer() || !((Creature const*)this)->IsPet() || ((Pet const*)this)->getPetType() != HUNTER_PET ? 0 : 1050000);
         case POWER_RUNIC_POWER:
             return 1000;

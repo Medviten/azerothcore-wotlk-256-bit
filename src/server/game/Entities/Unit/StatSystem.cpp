@@ -749,7 +749,7 @@ const float m_diminishing_k[MAX_CLASSES] =
     0.9880f,  // Shaman
     0.9830f,  // Mage
     0.9830f,  // Warlock
-    0.9560f,  // Custom: WHE F-100, Hero (Paladin's)
+    0.9720f,  // Custom: WHE F-004, Monk (Druid's)
     0.9720f   // Druid
 };
 
@@ -766,7 +766,7 @@ float Player::GetMissPercentageFromDefence() const
         16.00f,     // Shaman  //?
         16.00f,     // Mage    //?
         16.00f,     // Warlock //?
-        16.00f,     // Custom: WHE F-100, Hero
+        16.00f,     // Custom: WHE F-004, Monk (Druid's)
         16.00f      // Druid   //?
     };
 
@@ -793,7 +793,7 @@ void Player::UpdateParryPercentage()
         145.560408f,    // Shaman
         0.0f,           // Mage
         0.0f,           // Warlock
-        47.003525f,     // Custom: WHE F-100, Hero (Paladin's)
+        0.0f,           // Custom: WHE F-004, Monk (Druid's)
         0.0f            // Druid
     };
 
@@ -839,7 +839,7 @@ void Player::UpdateDodgePercentage()
         145.560408f,    // Shaman
         150.375940f,    // Mage
         150.375940f,    // Warlock
-        88.129021f,     // Custom: WHE F-100, Hero (Paladin's)
+        116.890707f,    // Custom: WHE F-004, Monk (Druid's)
         116.890707f     // Druid
     };
 

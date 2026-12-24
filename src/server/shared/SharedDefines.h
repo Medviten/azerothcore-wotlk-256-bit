@@ -134,7 +134,7 @@ enum Classes
     CLASS_SHAMAN        = 7, // TITLE Shaman
     CLASS_MAGE          = 8, // TITLE Mage
     CLASS_WARLOCK       = 9, // TITLE Warlock
-    //CLASS_UNK           = 10,
+    CLASS_MONK          = 10, // TITLE Monk // Custom: WHE F-004, Mists of Pandaria's class id
     CLASS_DRUID         = 11 // TITLE Druid
 };
 
@@ -173,7 +173,7 @@ inline uint8 GetStatTemplateClass(uint8 classId)
 }
 
 // Custom: WHE custom class support, the stock playable classes and CLASSMASK_CUSTOM_PLAYABLE
-#define CLASSMASK_ALL_PLAYABLE (CLASSMASK_STOCK_PLAYABLE | CLASSMASK_CUSTOM_PLAYABLE)
+#define CLASSMASK_ALL_PLAYABLE (CLASSMASK_STOCK_PLAYABLE | CLASSMASK_CUSTOM_PLAYABLE | (1<<(CLASS_MONK-1))) // Custom: WHE F-004, the Monk
 
 // Custom: WHE custom class support, was CLASSMASK_ALL_PLAYABLE
 #define CLASSMASK_STOCK_PLAYABLE \

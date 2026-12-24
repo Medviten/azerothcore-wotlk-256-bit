@@ -5402,7 +5402,7 @@ void Player::GetDodgeFromAgility(float& diminishing, float& nondiminishing)
         0.021080f, // Shaman
         0.036587f, // Mage
         0.024211f, // Warlock
-        0.034943f, // Custom: WHE F-100, Hero (Paladin's)
+        0.056097f, // Custom: WHE F-004, Monk (Druid's)
         0.056097f  // Druid
     };
     // Crit/agility to dodge/agility coefficient multipliers; 3.2.0 increased required agility by 15%
@@ -5417,7 +5417,7 @@ void Player::GetDodgeFromAgility(float& diminishing, float& nondiminishing)
         1.60f / 1.15f,  // Shaman
         1.00f / 1.15f,  // Mage
         0.97f / 1.15f,  // Warlock (?)
-        1.00f / 1.15f,  // Custom: WHE F-100, Hero (Paladin's)
+        2.00f / 1.15f,  // Custom: WHE F-004, Monk (Druid's)
         2.00f / 1.15f   // Druid
     };
 
