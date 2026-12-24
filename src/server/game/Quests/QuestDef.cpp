@@ -35,7 +35,9 @@ Quest::Quest(Field* questRecord)
     Method = questRecord[1].Get<uint8>();
     Level = questRecord[2].Get<int16>();
     MinLevel = questRecord[3].Get<uint8>();
-    ZoneOrSort = questRecord[4].Get<int16>();
+    // Custom: int32, as ZoneOrSort itself and the packets are: zone ids above 32767 (WHE F-161's Turtle areas,
+    // 61000 and up) need quest_template.QuestSortID as INT (pending_db_world update)
+    ZoneOrSort = questRecord[4].Get<int32>();
     Type = questRecord[5].Get<uint16>();
     SuggestedPlayers = questRecord[6].Get<uint8>();
     TimeAllowed = questRecord[7].Get<uint32>();
