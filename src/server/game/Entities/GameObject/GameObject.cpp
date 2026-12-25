@@ -1267,9 +1267,15 @@ void GameObject::GetFishLoot(Loot* fishLoot, Player* lootOwner, bool junk /*= fa
     uint16 lootMode = junk ? LOOT_MODE_JUNK_FISH : LOOT_MODE_DEFAULT;
     // Check to fill loot in the order area - zone - defaultZone.
     // This is because area and zone is not set in some places, like Off the coast of Storm Peaks.
-    uint32 lootZones[] = { area, zone, defaultZone };
+    // Custom: ship decks and naval rules (mod-seamless-ocean, Kalibros)
+    bool const openSea = Map::IsSeamlessSeaMap(GetMapId());
+    uint32 lootZones[] = { area, zone, openSea && area != 214 && zone != 214 ? 214u : 0u, defaultZone };
     for (uint32 fillZone : lootZones)
     {
+        // Custom: ship decks and naval rules (mod-seamless-ocean, Kalibros)
+        if (!fillZone)
+            continue;
+
         fishLoot->FillLoot(fillZone, LootTemplates_Fishing, lootOwner, true, true, lootMode);
 
         // unlootedCount includes the quest items lootOwner can loot, which empty() ignores:
@@ -2134,6 +2140,10 @@ void GameObject::Use(Unit* user)
                             int32 zoneSkill = sObjectMgr->GetFishingBaseSkillLevel(subzone);
                             if (!zoneSkill)
                                 zoneSkill = sObjectMgr->GetFishingBaseSkillLevel(zone);
+
+                            // Custom: ship decks and naval rules (mod-seamless-ocean, Kalibros)
+                            if (!zoneSkill && Map::IsSeamlessSeaMap(GetMapId()))
+                                zoneSkill = sObjectMgr->GetFishingBaseSkillLevel(214);
 
                             //provide error, no fishable zone or area should be 0
                             if (!zoneSkill)

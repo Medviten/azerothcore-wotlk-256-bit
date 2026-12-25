@@ -75,6 +75,7 @@
 #include "UpdateFields.h"
 #include "Util.h"
 #include "Vehicle.h"
+#include "VehicleRules.h"
 #include "World.h"
 #include "WorldPacket.h"
 #include <algorithm>
@@ -1051,6 +1052,12 @@ uint32 Unit::DealDamage(Unit* attacker, Unit* victim, uint32 damage, CleanDamage
     bool isPeriodicTransfer /*= false*/)
 {
     bool const isPeriodicDamage = isPeriodicTransfer || damagetype == DOT;
+
+    // Custom: vessels (mod-seamless-ocean ships, Kalibros) take only their allowed hit
+    if (victim->IsCreature())
+        if (auto* rules = victim->CustomData.Get<VehicleRules>("VehicleRules"); rules && rules->restrictedDamage &&
+            (!spellProto || rules->allowedHit != spellProto || damagetype != SPELL_DIRECT_DAMAGE))
+            return 0;
 
     damage = sScriptMgr->DealDamage(attacker, victim, damage, damagetype);
     // Xinef: initialize damage done for rage calculations
@@ -13814,8 +13821,14 @@ bool Unit::HandleAuraRaidProcFromCharge(AuraEffect* triggeredByAura)
     return true;
 }
 
-void Unit::Kill(Unit* killer, Unit* victim, bool durabilityLoss, WeaponAttackType attackType, SpellInfo const* /*spellProto*/, Spell const* /*spell*/ /*= nullptr*/)
+// Custom: ship decks and naval rules (mod-seamless-ocean, Kalibros)
+void Unit::Kill(Unit* killer, Unit* victim, bool durabilityLoss, WeaponAttackType attackType, SpellInfo const* spellProto, Spell const* /*spell*/ /*= nullptr*/)
 {
+    if (victim->IsCreature() && killer != victim)
+        if (auto* rules = victim->CustomData.Get<VehicleRules>("VehicleRules"); rules && rules->restrictedDamage &&
+            (!spellProto || rules->allowedHit != spellProto))
+            return;
+
     // Prevent killing unit twice (and giving reward from kill twice)
     if (!victim->GetHealth())
         return;
@@ -14900,6 +14913,11 @@ ObjectGuid Unit::GetTransGUID() const
     if (GetTransport())
         return GetTransport()->GetGUID();
 
+    // Custom: ship decks and naval rules (mod-seamless-ocean, Kalibros)
+    if (IsPlayer() && HasUnitMovementFlag(MOVEMENTFLAG_ONTRANSPORT) && GetTransSeat() == -1 &&
+        m_movementInfo.transport.guid.IsCreatureOrVehicle())
+        return m_movementInfo.transport.guid;
+
     return ObjectGuid::Empty;
 }
 
@@ -14907,6 +14925,13 @@ TransportBase* Unit::GetDirectTransport() const
 {
     if (Vehicle* veh = GetVehicle())
         return veh;
+
+    // Custom: ship decks and naval rules (mod-seamless-ocean, Kalibros)
+    if (IsInWorld() && IsPlayer() && GetTransGUID().IsCreatureOrVehicle())
+        if (Creature* hull = GetMap()->GetCreature(GetTransGUID()))
+            if (Vehicle* deck = hull->GetVehicleKit(); deck && deck->HasDeck())
+                return deck;
+
     return GetTransport();
 }
 
@@ -15648,8 +15673,15 @@ void Unit::_ExitVehicle(Position const* exitPosition)
 
     Position pos;
     // If we ask for a specific exit position, use that one. Otherwise allow scripts to modify it
+    // Custom: ship decks and naval rules (mod-seamless-ocean, Kalibros)
+    Vehicle* deck = vehicle->HasDeck() ? vehicle : vehicleBase->GetVehicle();
+    bool const ontoDeck = !exitPosition && player && player->IsAlive() && player->IsInWorld() &&
+        !player->IsBeingTeleported() && deck && deck->HasDeck() && deck->GetBase()->IsAlive();
     if (exitPosition)
         pos = *exitPosition;
+    // Custom: ship decks and naval rules (mod-seamless-ocean, Kalibros)
+    else if (ontoDeck)
+        pos = deck->BeginDeckExit(player);
     else
     {
         // Set exit position to vehicle position and use the current orientation
@@ -15706,8 +15738,19 @@ void Unit::_ExitVehicle(Position const* exitPosition)
             }
         }
 
-        init.MoveTo(pos.GetPositionX(), pos.GetPositionY(), pos.GetPositionZ());
-        init.SetFacing(vehicleBase->GetOrientation());
+        // Custom: leaving a ship's seat lands on its deck as a transport spline (mod-seamless-ocean, Kalibros)
+        if (ontoDeck)
+        {
+            init.MoveTo(pos.GetPositionX(), pos.GetPositionY(), pos.GetPositionZ(), false);
+            init.SetFacing(deck->DeckExitFacing());
+            init.SetVelocity(20.0f);
+        }
+        else
+        {
+            init.MoveTo(pos.GetPositionX(), pos.GetPositionY(), pos.GetPositionZ());
+            init.SetFacing(vehicleBase->GetOrientation());
+        }
+
         init.SetTransportExit();
         init.SetVehicleExitVoluntary(_vehicleExitVoluntary);
         init.Launch();
@@ -15789,10 +15832,9 @@ void Unit::BuildMovementPacket(ByteBuffer* data) const
     {
         if (m_vehicle)
             *data << m_vehicle->GetBase()->GetPackGUID();
-        else if (GetTransport())
-            *data << GetTransport()->GetPackGUID();
         else
-            *data << (uint8)0;
+            // Custom: ship decks and naval rules (mod-seamless-ocean, Kalibros)
+            *data << GetTransGUID().WriteAsPacked();
 
         *data << float (GetTransOffsetX());
         *data << float (GetTransOffsetY());

@@ -476,8 +476,22 @@ bool GridTerrainData::isHole(int row, int col) const
 
 float GridTerrainData::getMinHeight(float x, float y) const
 {
+    // Custom: ship decks and naval rules (mod-seamless-ocean, Kalibros)
+    // Flight bounds can sit above an authored underwater valley. Keep a
+    // void boundary beneath the local solid floor, including on grids with
+    // their own flight planes. Dry terrain keeps the original bounds.
+    float deepLimit = MIN_HEIGHT;
+    if (_loadedHeightData && _loadedHeightData->gridHeight <= MIN_HEIGHT && _loadedLiquidData)
+    {
+        float ground = getHeight(x, y);
+        if (ground <= MIN_HEIGHT && ground > INVALID_HEIGHT &&
+            GetLiquidData(x, y, ground, 0.0f, {}).Status == LIQUID_MAP_UNDER_WATER)
+            deepLimit = ground - 40.0f;
+    }
+
     if (!_loadedHeightData || !_loadedHeightData->minHeightPlanes)
-        return MIN_HEIGHT;
+        // Custom: ship decks and naval rules (mod-seamless-ocean, Kalibros)
+        return deepLimit;
 
     GridCoord gridCoord = Acore::ComputeGridCoordSimple(x, y);
 
@@ -501,7 +515,11 @@ float GridTerrainData::getMinHeight(float x, float y) const
         quarterIndex = gx > gy;
 
     G3D::Ray ray = G3D::Ray::fromOriginAndDirection(G3D::Vector3(gx, gy, 0.0f), G3D::Vector3::unitZ());
-    return ray.intersection(_loadedHeightData->minHeightPlanes->at(quarterIndex)).z;
+    // Custom: ship decks and naval rules (mod-seamless-ocean, Kalibros)
+    float limit = ray.intersection(_loadedHeightData->minHeightPlanes->at(quarterIndex)).z;
+
+    // Flight boxes copied from Northrend and retail fold shut at sea level along their edges, over open water.
+    return deepLimit < MIN_HEIGHT ? std::min(limit, deepLimit) : limit;
 }
 
 float GridTerrainData::getLiquidLevel(float x, float y) const

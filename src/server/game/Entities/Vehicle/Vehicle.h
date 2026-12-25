@@ -20,6 +20,7 @@
 
 #include "Unit.h"
 #include "VehicleDefines.h"
+#include <set>
 
 struct VehicleEntry;
 class Unit;
@@ -56,6 +57,20 @@ public:
     void EjectPassenger(Unit* passenger, Unit* controller);
     void RemovePassenger(Unit* passenger);
     void RelocatePassengers();
+    // Custom: ship decks and naval rules (mod-seamless-ocean, Kalibros)
+
+    // Opt-in walking surfaces. Deck passengers have a local offset but never occupy a seat.
+    using DeckCheck = bool (*)(uint32, Position const&);
+    void EnableDeck(DeckCheck check, Position const& landing) { _checkDeck = check; _landing = landing; }
+    bool HasDeck() const { return _checkDeck != nullptr; }
+    Position BeginDeckExit(Player* player);
+    void SetDeckHelm(std::optional<Position> const& helm) { _deckHelm = helm; }
+    float DeckExitFacing() const { return _landing.GetOrientation(); }
+    bool CheckDeckMovement(Player* player, MovementInfo const& info, Position& world) const;
+    void AddWalker(Player* player);
+    void RemoveWalker(Player* player);
+    void DropWalkers();
+    std::vector<Player*> DeckWalkers() const;
     void RemoveAllPassengers();
     void Dismiss();
     bool IsVehicleInUse();
@@ -74,6 +89,12 @@ protected:
     ~Vehicle() override;
 
 private:
+    // Custom: ship decks and naval rules (mod-seamless-ocean, Kalibros)
+    DeckCheck _checkDeck = nullptr;
+    Position _landing;
+    std::optional<Position> _deckHelm;
+    std::set<ObjectGuid> _walkers;
+
     enum Status
     {
         STATUS_NONE,
