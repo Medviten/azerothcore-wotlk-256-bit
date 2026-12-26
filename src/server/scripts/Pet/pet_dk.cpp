@@ -275,7 +275,10 @@ struct npc_pet_dk_ebon_gargoyle : ScriptedAI
                 return;
 
             _decisionTimer -= diff;
-            if (!UpdateVictimWithGaze())
+            // Custom: not UpdateVictimWithGaze. Once the gazed victim died, it set the gargoyle aggressive and took any
+            // attacker of the death knight or its pets (Creature::SelectVictim), so it flew at mobs on its own. Now only
+            // MySelectNextTarget picks the next target: the death knight's, or it follows.
+            if (!me->IsEngaged() || !me->GetVictim())
             {
                 // Re-engage if we still have a valid victim but lost engagement
                 // (e.g., PvP combat reference expired during CC like Cyclone)
