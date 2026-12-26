@@ -11130,7 +11130,11 @@ void Unit::UpdateSpeed(UnitMoveType mtype, bool forced)
                 {
                     main_speed_mod  = GetMaxPositiveAuraModifier(SPELL_AURA_MOD_INCREASE_MOUNTED_FLIGHT_SPEED);
                     stack_bonus     = GetTotalAuraMultiplier(SPELL_AURA_MOD_MOUNTED_FLIGHT_SPEED_ALWAYS);
-                    non_stack_bonus += GetMaxPositiveAuraModifier(SPELL_AURA_MOD_FLIGHT_SPEED_MOUNTED_NOT_STACKING) / 100.0f;
+                    non_stack_bonus += GetMaxPositiveAuraModifierByMiscValue(SPELL_AURA_MOD_FLIGHT_SPEED_MOUNTED_NOT_STACKING, 0) / 100.0f;
+                    // Custom: WHE F-015/F-190 riding passives (aura 211, MiscValue 1) raise every flying mount to at least
+                    // their speed; aura 207 can't be used for this, it also grants flying while dismounted
+                    if (main_speed_mod > 0)
+                        main_speed_mod = std::max(main_speed_mod, GetMaxPositiveAuraModifierByMiscValue(SPELL_AURA_MOD_FLIGHT_SPEED_MOUNTED_NOT_STACKING, 1));
                 }
                 else             // Use not mount (shapeshift for example) auras (should stack)
                 {
