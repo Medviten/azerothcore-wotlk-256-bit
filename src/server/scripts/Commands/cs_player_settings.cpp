@@ -17,9 +17,11 @@
 
 #include "Chat.h"
 #include "CommandScript.h"
+#include "FactionFree.h"
 #include "Player.h"
 #include "PlayerSettings.h"
 #include "RBAC.h"
+#include "ReputationMgr.h"
 
 using namespace Acore::ChatCommands;
 
@@ -37,8 +39,54 @@ public:
         static ChatCommandTable commandTable =
         {
             { "settings", playerSettingsCommandTable },
+            { "friendlyalliance", HandleFriendlyAlliance, SEC_PLAYER, Console::No }, // Custom: WHE F-003
+            { "friendlyhorde", HandleFriendlyHorde, SEC_PLAYER, Console::No },       // Custom: WHE F-003
         };
         return commandTable;
+    }
+
+    // Custom: WHE F-003 (Faction Free): .friendlyalliance and .friendlyhorde on|off|status. Friendly or hostile with
+    // the whole team, see FactionFree.h. The WHEOptions add-on (WHE-common) matches the replies: keep their wording.
+    static bool HandleFriendlyAlliance(ChatHandler* handler, Optional<std::string_view> argument)
+    {
+        return HandleFriendly(handler, TEAM_ALLIANCE, argument);
+    }
+
+    static bool HandleFriendlyHorde(ChatHandler* handler, Optional<std::string_view> argument)
+    {
+        return HandleFriendly(handler, TEAM_HORDE, argument);
+    }
+
+    static bool HandleFriendly(ChatHandler* handler, TeamId team, Optional<std::string_view> argument)
+    {
+        char const* teamName = team == TEAM_ALLIANCE ? "Alliance" : "Horde";
+        FactionEntry const* header = sFactionStore.LookupEntry(FactionFree::HeaderOf(team));
+        if (!FactionFree::TeamWar() || !header || !header->CanHaveReputation())
+        {
+            handler->PSendSysMessage("Friendly with the {}: not available on this realm", teamName);
+            return true;
+        }
+
+        Player* player = handler->GetPlayer();
+        ReputationMgr& reputationMgr = player->GetReputationMgr();
+        if (argument == "on" || argument == "off")
+        {
+            if (!player->IsInCombat())
+            {
+                reputationMgr.SetAtWar(uint32(header->reputationListID), argument == "off"); // reports the new state
+                return true;
+            }
+
+            handler->SendSysMessage("You can't change that in combat.");
+        }
+        else if (argument && argument != "status")
+        {
+            handler->PSendSysMessage("Usage: .friendly{} on|off|status", team == TEAM_ALLIANCE ? "alliance" : "horde");
+            return true;
+        }
+
+        handler->PSendSysMessage("Friendly with the {}: {}", teamName, reputationMgr.IsAtWar(header) ? "off" : "on");
+        return true;
     }
 
     static bool HandleSettingsAnnouncerFlags(ChatHandler* handler, std::string type, bool on)

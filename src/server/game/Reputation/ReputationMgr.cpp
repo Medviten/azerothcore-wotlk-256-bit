@@ -16,6 +16,7 @@
  */
 
 #include "ReputationMgr.h"
+#include "Chat.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
 #include "FactionFree.h"
@@ -89,7 +90,19 @@ int32 ReputationMgr::GetReputation(uint32 faction_id) const
     return GetReputation(factionEntry);
 }
 
-int32 ReputationMgr::GetBaseReputation(FactionEntry const* factionEntry) const
+// Custom: WHE F-003 (Faction Free): whether the player chose to be hostile with the faction's whole team
+static bool IsTeamHostile(Player const* player, FactionEntry const* factionEntry)
+{
+    if (!FactionFree::TeamWar())
+        return false;
+
+    TeamId team = FactionFree::TeamOf(factionEntry->ID);
+    return team != TEAM_NEUTRAL && player->GetReputationMgr().IsAtWar(sFactionStore.LookupEntry(FactionFree::HeaderOf(team)));
+}
+
+// Custom: the base reputation in Faction.dbc, which the client adds to the standings it is sent (stock
+// GetBaseReputation, its lines and the name _player kept as they are for other patches)
+static int32 GetDBCBaseReputation(Player const* _player, FactionEntry const* factionEntry)
 {
     if (!factionEntry)
         return 0;
@@ -111,6 +124,42 @@ int32 ReputationMgr::GetBaseReputation(FactionEntry const* factionEntry) const
     return 0;
 }
 
+// Custom: WHE F-003: the rank the player has earned, whether or not they are hostile with the faction's team now
+static ReputationRank GetEarnedRank(Player const* player, FactionEntry const* factionEntry)
+{
+    FactionState const* state = player->GetReputationMgr().GetState(factionEntry);
+    return ReputationMgr::ReputationToRank(state ? GetDBCBaseReputation(player, factionEntry) + state->Standing : 0);
+}
+
+// Custom: WHE F-003: the standing to send, since the client only knows Faction.dbc's base reputation
+static int32 GetClientStanding(Player const* player, FactionState const& state)
+{
+    FactionEntry const* factionEntry = sFactionStore.LookupEntry(state.ID);
+    if (!factionEntry || !IsTeamHostile(player, factionEntry))
+        return state.Standing;
+
+    return player->GetReputationMgr().GetReputation(factionEntry) - GetDBCBaseReputation(player, factionEntry);
+}
+
+static void SendAtWar(Player const* player, FactionState const& state)
+{
+    WorldPacket data(SMSG_SET_FACTION_ATWAR, 4 + 1);
+    data << uint32(state.ReputationListID);
+    data << uint8(state.Flags);
+    player->SendDirectMessage(&data);
+}
+
+int32 ReputationMgr::GetBaseReputation(FactionEntry const* factionEntry) const
+{
+    if (!factionEntry)
+        return 0;
+
+    if (IsTeamHostile(_player, factionEntry))
+        return Reputation_Bottom;
+
+    return GetDBCBaseReputation(_player, factionEntry);
+}
+
 int32 ReputationMgr::GetReputation(FactionEntry const* factionEntry) const
 {
     // Faction without recorded reputation. Just ignore.
@@ -118,7 +167,7 @@ int32 ReputationMgr::GetReputation(FactionEntry const* factionEntry) const
         return 0;
 
     if (FactionState const* state = GetState(factionEntry))
-        return GetBaseReputation(factionEntry) + state->Standing;
+        return std::max(GetBaseReputation(factionEntry) + state->Standing, Reputation_Bottom);
 
     return 0;
 }
@@ -189,7 +238,11 @@ void ReputationMgr::SendState(FactionState const* faction)
     data << uint32(count);
 
     data << uint32(faction->ReputationListID);
-    data << uint32(faction->Standing);
+    data << uint32(GetClientStanding(_player, *faction));
+
+    std::vector<FactionState const*> hostile; // Custom: WHE F-003
+    if (IsTeamHostile(_player, sFactionStore.AssertEntry(faction->ID)))
+        hostile.push_back(faction);
 
     for (FactionStateList::iterator itr = _factions.begin(); itr != _factions.end(); ++itr)
     {
@@ -199,14 +252,21 @@ void ReputationMgr::SendState(FactionState const* faction)
             if (itr->second.ReputationListID != faction->ReputationListID)
             {
                 data << uint32(itr->second.ReputationListID);
-                data << uint32(itr->second.Standing);
+                data << uint32(GetClientStanding(_player, itr->second));
                 ++count;
+
+                if (IsTeamHostile(_player, sFactionStore.AssertEntry(itr->second.ID)))
+                    hostile.push_back(&itr->second);
             }
         }
     }
 
     data.put<uint32>(p_count, count);
     _player->SendDirectMessage(&data);
+
+    // Custom: WHE F-003: the client ends the war with a faction whose rank rises, the server doesn't
+    for (FactionState const* state : hostile)
+        SendAtWar(_player, *state);
 }
 
 void ReputationMgr::SendInitialReputations()
@@ -235,7 +295,7 @@ void ReputationMgr::SendInitialReputations()
 
         // fill in encountered data
         data << uint8  (itr->second.Flags);
-        data << uint32 (itr->second.Standing);
+        data << uint32 (GetClientStanding(_player, itr->second));
 
         itr->second.needSend = false;
 
@@ -296,7 +356,7 @@ void ReputationMgr::Initialize()
             if (newFaction.Flags & FACTION_FLAG_VISIBLE)
                 ++_visibleFactionCount;
 
-            UpdateRankCounters(REP_HOSTILE, GetBaseRank(factionEntry));
+            UpdateRankCounters(REP_HOSTILE, ReputationToRank(GetDBCBaseReputation(_player, factionEntry)));
 
             _factions[newFaction.ReputationListID] = newFaction;
         }
@@ -314,11 +374,12 @@ bool ReputationMgr::SetReputation(FactionEntry const* factionEntry, float standi
         {
             for (RepSpillover const& spillover : repTemplate->factions)
             {
-                if (_player->GetReputationRank(spillover.faction) <= ReputationRank(spillover.rank))
+                FactionEntry const* spilloverEntry = sFactionStore.LookupEntry(spillover.faction);
+                if (spilloverEntry && GetEarnedRank(_player, spilloverEntry) <= ReputationRank(spillover.rank))
                 {
                     // bonuses are already given, so just modify standing by rate
                     float spilloverRep = standing * spillover.rate;
-                    SetOneFactionReputation(sFactionStore.LookupEntry(spillover.faction), spilloverRep, incremental);
+                    SetOneFactionReputation(spilloverEntry, spilloverRep, incremental);
                 }
             }
         }
@@ -352,7 +413,7 @@ bool ReputationMgr::SetReputation(FactionEntry const* factionEntry, float standi
                 {
                     if (FactionEntry const* factionEntryCalc = sFactionStore.LookupEntry(*itr))
                     {
-                        if (factionEntryCalc == factionEntry || GetRank(factionEntryCalc) > ReputationRank(factionEntryCalc->spilloverMaxRankIn))
+                        if (factionEntryCalc == factionEntry || GetEarnedRank(_player, factionEntryCalc) > ReputationRank(factionEntryCalc->spilloverMaxRankIn))
                             continue;
                         float spilloverRep = spillOverRepOut * factionEntryCalc->spilloverRateIn;
                         if (spilloverRep != 0 || !incremental)
@@ -363,7 +424,7 @@ bool ReputationMgr::SetReputation(FactionEntry const* factionEntry, float standi
         }
     }
 
-    bool spillOverOnly = repMaxCap ? GetRank(factionEntry) > *repMaxCap : false;
+    bool spillOverOnly = repMaxCap ? GetEarnedRank(_player, factionEntry) > *repMaxCap : false;
 
     // spillover done, update faction itself
     FactionStateList::iterator faction = _factions.find(factionEntry->reputationListID);
@@ -386,7 +447,9 @@ bool ReputationMgr::SetOneFactionReputation(FactionEntry const* factionEntry, fl
     FactionStateList::iterator itr = _factions.find(factionEntry->reputationListID);
     if (itr != _factions.end())
     {
-        int32 BaseRep = GetBaseReputation(factionEntry);
+        // Custom: WHE F-003: what is earned counts from Faction.dbc's base, also while hostile with the team
+        int32 BaseRep = GetDBCBaseReputation(_player, factionEntry);
+        bool teamHostile = IsTeamHostile(_player, factionEntry);
 
         if (incremental)
         {
@@ -419,6 +482,10 @@ bool ReputationMgr::SetOneFactionReputation(FactionEntry const* factionEntry, fl
         else if (standing < Reputation_Bottom)
             standing = Reputation_Bottom;
 
+        // Custom: WHE F-003: a hostile team's factions are Hated at least, so its kills can't cost more than was earned
+        if (incremental && teamHostile)
+            standing = std::max(standing, std::min(itr->second.Standing + BaseRep, BaseRep));
+
         ReputationRank old_rank = ReputationToRank(itr->second.Standing + BaseRep);
         ReputationRank new_rank = ReputationToRank(standing);
         if (repMaxCap && new_rank > *repMaxCap)
@@ -438,7 +505,12 @@ bool ReputationMgr::SetOneFactionReputation(FactionEntry const* factionEntry, fl
             if (new_rank <= REP_HOSTILE)
                 SetAtWar(&itr->second, true);
 
-            if (old_rank <= REP_HOSTILE && new_rank >= REP_UNFRIENDLY && factionEntry->CanBeSetAtWar())
+            // Custom: WHE F-003: a team's factions are at war by the player's choice of team or by a Hostile rank only
+            bool endsWar = factionEntry->CanBeSetAtWar();
+            if (FactionFree::TeamWar() && FactionFree::TeamOf(factionEntry->ID) != TEAM_NEUTRAL)
+                endsWar = !teamHostile;
+
+            if (old_rank <= REP_HOSTILE && new_rank >= REP_UNFRIENDLY && endsWar)
                 SetAtWar(&itr->second, false);
 
             if (new_rank > old_rank)
@@ -508,28 +580,26 @@ void ReputationMgr::SetVisible(FactionState* faction)
 }
 
 // Custom: WHE F-003 (Faction Free) team war: sets the at-war flag of every reputation faction of a team, past the
-// peace lock of the player's own race and capital factions, and (when send) tells the client each change.
-static void SetTeamAtWar(FactionStateList& factions, Player* player, TeamId team, bool atWar, bool send)
+// peace lock of the player's own race and capital factions. Peace leaves out the factions the player has earned Hostile
+// or Hated with, except the header, which holds the choice.
+static void SetTeamAtWar(FactionStateList& factions, Player const* player, TeamId team, bool atWar)
 {
     for (auto& [repListID, state] : factions)
     {
-        if (FactionFree::TeamOf(state.ID) != team || ((state.Flags & FACTION_FLAG_AT_WAR) != 0) == atWar)
+        if (FactionFree::TeamOf(state.ID) != team)
             continue;
 
-        if (atWar)
+        bool factionAtWar = atWar || (state.ID != FactionFree::HeaderOf(team) &&
+            GetEarnedRank(player, sFactionStore.AssertEntry(state.ID)) <= REP_HOSTILE);
+        if (((state.Flags & FACTION_FLAG_AT_WAR) != 0) == factionAtWar)
+            continue;
+
+        if (factionAtWar)
             state.Flags |= FACTION_FLAG_AT_WAR;
         else
             state.Flags &= ~FACTION_FLAG_AT_WAR;
 
         state.needSave = true;
-
-        if (send)
-        {
-            WorldPacket data(SMSG_SET_FACTION_ATWAR, 4 + 1);
-            data << uint32(repListID);
-            data << uint8(state.Flags);
-            player->SendDirectMessage(&data);
-        }
     }
 }
 
@@ -539,20 +609,31 @@ void ReputationMgr::SetAtWar(RepListID repListID, bool on)
     if (itr == _factions.end())
         return;
 
-    // always invisible or hidden faction can't change war state
-    if (itr->second.Flags & (FACTION_FLAG_INVISIBLE_FORCED | FACTION_FLAG_HIDDEN))
-        return;
-
-    // Custom: WHE F-003 team war: "At War" on any faction of a team is war with the whole team
+    // Custom: WHE F-003 team war: "At War" on any faction of a team is war with the whole team. The commands pass the
+    // team's header faction, which is hidden.
     if (FactionFree::TeamWar())
     {
         TeamId team = FactionFree::TeamOf(itr->second.ID);
         if (team != TEAM_NEUTRAL)
         {
-            SetTeamAtWar(_factions, _player, team, on, true);
+            SetTeamAtWar(_factions, _player, team, on);
+
+            // The whole list in one packet, without a chat line for each faction whose rank changes; the war packet
+            // then makes the client update its reactions
+            SendInitialReputations();
+            if (FactionState const* header = GetState(sFactionStore.AssertEntry(FactionFree::HeaderOf(team))))
+                SendAtWar(_player, *header);
+
+            // The WHEOptions add-on (WHE-common) matches this text, also sent by the commands: keep its wording
+            ChatHandler(_player->GetSession()).PSendSysMessage("Friendly with the {}: {}",
+                team == TEAM_ALLIANCE ? "Alliance" : "Horde", on ? "off" : "on");
             return;
         }
     }
+
+    // always invisible or hidden faction can't change war state
+    if (itr->second.Flags & (FACTION_FLAG_INVISIBLE_FORCED | FACTION_FLAG_HIDDEN))
+        return;
 
     SetAtWar(&itr->second, on);
 }
@@ -609,6 +690,12 @@ void ReputationMgr::LoadFromDB(PreparedQueryResult result)
     // Set initial reputations (so everything is nifty before DB data load)
     Initialize();
 
+    // Custom: WHE F-003 team war, by TeamId: a new character (no saved reputation yet) starts hostile with the other team
+    // (AllowTwoSide.TeamWarDefault), others keep their choice, saved in the header factions' at-war flags
+    bool teamAtWar[] = { false, false };
+    if (!result && FactionFree::TeamWarDefault())
+        teamAtWar[_player->GetTeamId(true) == TEAM_ALLIANCE ? TEAM_HORDE : TEAM_ALLIANCE] = true;
+
     //QueryResult* result = CharacterDatabase.Query("SELECT faction, standing, flags FROM character_reputation WHERE guid = '{}'", GetGUID().GetCounter());
 
     if (result)
@@ -626,12 +713,16 @@ void ReputationMgr::LoadFromDB(PreparedQueryResult result)
                 faction->Standing = fields[1].Get<int32>();
 
                 // update counters
-                int32 BaseRep = GetBaseReputation(factionEntry);
+                int32 BaseRep = GetDBCBaseReputation(_player, factionEntry);
                 ReputationRank old_rank = ReputationToRank(BaseRep);
                 ReputationRank new_rank = ReputationToRank(BaseRep + faction->Standing);
                 UpdateRankCounters(old_rank, new_rank);
 
                 uint32 dbFactionFlags = fields[2].Get<uint16>();
+
+                for (TeamId team : { TEAM_ALLIANCE, TEAM_HORDE })
+                    if (factionEntry->ID == FactionFree::HeaderOf(team))
+                        teamAtWar[team] = (dbFactionFlags & FACTION_FLAG_AT_WAR) != 0;
 
                 if (dbFactionFlags & FACTION_FLAG_VISIBLE)
                     SetVisible(faction);                    // have internal checks for forced invisibility
@@ -667,26 +758,10 @@ void ReputationMgr::LoadFromDB(PreparedQueryResult result)
         } while (result->NextRow());
     }
 
-    // Custom: WHE F-003 team war. A new character (no saved reputation yet) starts at war with the other team
-    // (AllowTwoSide.TeamWarDefault). Otherwise a team is at war when one of its visible factions is by choice: the
-    // loading above drops the saved flag on peace-locked and hidden friendly factions.
+    // The loading above drops the saved flag on peace-locked and hidden friendly factions
     if (FactionFree::TeamWar())
-    {
         for (TeamId team : { TEAM_ALLIANCE, TEAM_HORDE })
-        {
-            bool atWar = false;
-            if (!result)
-                atWar = FactionFree::TeamWarDefault() && team != _player->GetTeamId(true);
-            else
-                for (auto const& [repListID, state] : _factions)
-                    if (FactionFree::TeamOf(state.ID) == team && (state.Flags & FACTION_FLAG_VISIBLE) &&
-                        (state.Flags & FACTION_FLAG_AT_WAR) && GetRank(sFactionStore.LookupEntry(state.ID)) > REP_HOSTILE)
-                        atWar = true;       // (Hated or Hostile forces war with that one faction, not the team)
-
-            if (atWar)
-                SetTeamAtWar(_factions, _player, team, true, false);
-        }
-    }
+            SetTeamAtWar(_factions, _player, team, teamAtWar[team]);
 }
 
 void ReputationMgr::SaveToDB(CharacterDatabaseTransaction trans)

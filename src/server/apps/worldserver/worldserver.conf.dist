@@ -4982,9 +4982,11 @@ AllowTwoSide.KillReputation = 0
 
 #
 #    AllowTwoSide.TeamWar
-#        Description: Faction Free: war is declared on a whole team. "At War" on any Alliance (or
-#                     Horde) reputation faction sets it for all of them, and it is honoured both
-#                     ways: the player can attack that team's creatures and they attack the player.
+#        Description: Faction Free: each character is friendly or hostile with the Alliance and with
+#                     the Horde as a whole: .friendlyalliance and .friendlyhorde on|off, or "At War"
+#                     on any of the team's reputation factions. Hostile: the team's factions are at
+#                     war with a base reputation of Hated, the player can attack its creatures and
+#                     they attack the player. Earned reputation is kept when switching.
 #                     Factions of neither team (Booty Bay, Argent Dawn, ...) keep stock behaviour.
 #                     Read at startup.
 #        Default:     0 - (Disabled, stock behaviour)
@@ -4994,9 +4996,9 @@ AllowTwoSide.TeamWar = 0
 
 #
 #    AllowTwoSide.TeamWarDefault
-#        Description: Faction Free, with AllowTwoSide.TeamWar: new characters start at war with the
-#                     other team (they can make peace with the "At War" checkbox). Characters that
-#                     exist already keep their state.
+#        Description: Faction Free, with AllowTwoSide.TeamWar: new characters start hostile with the
+#                     other team and friendly with their own (otherwise friendly with both).
+#                     Characters that exist already keep their state.
 #        Default:     0 - (Disabled)
 #                     1 - (Enabled)
 

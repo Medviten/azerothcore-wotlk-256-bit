@@ -18,11 +18,13 @@
 #ifndef _FACTION_FREE_H
 #define _FACTION_FREE_H
 
-// WHE F-003 (Faction Free), AllowTwoSide.TeamWar: war is declared on a whole team, not one faction. Ticking "At War"
-// on any Alliance (or Horde) reputation faction sets it for every faction of that team, the server honours it both
-// ways (the player can attack those NPCs, they attack the player), and new characters start at war with the other
-// team (AllowTwoSide.TeamWarDefault). A header of its own so that ReputationMgr.h, which most of the core includes,
-// stays unchanged.
+// WHE F-003 (Faction Free), AllowTwoSide.TeamWar: each character is friendly or hostile with the Alliance and with the
+// Horde as a whole (.friendlyalliance and .friendlyhorde, or "At War" on any reputation faction of the team). Hostile:
+// every faction of the team is at war, its base reputation is Hated, and its creatures and the player can attack each
+// other. Friendly: the base reputation is Faction.dbc's. Earned reputation is stored apart from the base, so switching
+// never changes it. New characters start hostile with the other team (AllowTwoSide.TeamWarDefault).
+// The at-war flag of the team's header faction (HeaderOf), saved with the reputations, holds the choice. A header of
+// its own so that ReputationMgr.h, which most of the core includes, stays unchanged.
 
 #include "Config.h"
 #include "DBCStores.h"
@@ -43,9 +45,15 @@ namespace FactionFree
         return sConfigMgr->GetOption<bool>("AllowTwoSide.TeamWarDefault", false, false);
     }
 
+    // The faction all of a team's cities belong to: Alliance or Horde. Its flags are locked and hidden from the player.
+    inline uint32 HeaderOf(TeamId team)
+    {
+        return team == TEAM_ALLIANCE ? 469 : 67;
+    }
+
     // The team of a reputation faction: the team whose group its faction templates belong to (Stormwind, Honor Hold,
-    // Valiance Expedition, ... are Alliance), or TEAM_NEUTRAL (Booty Bay, Argent Dawn, ...). Faction Free changes the
-    // templates' friend and enemy groups, not their own group.
+    // Valiance Expedition, ... are Alliance), else its parent faction's team (The Frostborn, The Taunka), or neutral
+    // (Booty Bay, Argent Dawn, ...). Faction Free changes the templates' friend and enemy groups, not their own group.
     inline TeamId TeamOf(uint32 factionId)
     {
         static std::unordered_map<uint32, TeamId> const teams = []
@@ -62,6 +70,19 @@ namespace FactionFree
                 if (alliance != horde)
                     result[faction] = alliance ? TEAM_ALLIANCE : TEAM_HORDE;
             }
+
+            // Headers without templates: Alliance Forces, Alliance Vanguard, Horde Forces
+            result[891] = TEAM_ALLIANCE;
+            result[1037] = TEAM_ALLIANCE;
+            result[892] = TEAM_HORDE;
+
+            for (FactionEntry const* entry : sFactionStore)
+            {
+                auto parent = result.find(entry->team);
+                if (entry->team && parent != result.end())
+                    result.try_emplace(entry->ID, parent->second);
+            }
+
             return result;
         }();
 
