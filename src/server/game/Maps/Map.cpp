@@ -1397,7 +1397,9 @@ void Map::UnloadIdleGrid(MapGridType& grid)
         grid.VisitAllCells(visitor);
     }
 
-    sScriptMgr->OnUnloadGridMap(this, grid.GetTerrainData(), x, y);
+    // A grid without a .map file has no terrain, and the hook asserts it gets some
+    if (GridTerrainData* terrain = grid.GetTerrainData())
+        sScriptMgr->OnUnloadGridMap(this, terrain, x, y);
     _mapCollisionData.UnloadMMapTile(x, y);
     UnloadGrid(grid);
 }
