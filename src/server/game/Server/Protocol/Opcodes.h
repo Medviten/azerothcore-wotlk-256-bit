@@ -1364,7 +1364,12 @@ enum Opcodes : uint16
     SMSG_ESTERIA_HOUSING_LAYOUT                     = 0x541,
     SMSG_ESTERIA_HOUSING_NEIGHBORHOOD               = 0x542,
     SMSG_ESTERIA_HOUSING_COMMERCE                   = 0x543,
-    NUM_MSG_TYPES                                   = 0x544
+    // Custom: Draenor garrisons (mod-esteria-garrison, WHE F-182); 0x544-0x549 are Kalibros's other Esteria opcodes,
+    // left empty so his numbering ports unchanged
+    CMSG_ESTERIA_GARRISON_HELLO                     = 0x54A,
+    SMSG_ESTERIA_GARRISON_STATE                     = 0x54B,
+    CMSG_ESTERIA_GARRISON_ACTION                    = 0x54C,
+    NUM_MSG_TYPES                                   = 0x54D
 };
 
 enum OpcodeMisc : uint16

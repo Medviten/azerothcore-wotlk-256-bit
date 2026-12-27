@@ -17,6 +17,7 @@
 
 #include "MapInstanced.h"
 #include "EsteriaHousingHooks.h" // Custom: player housing
+#include "EsteriaGarrisonHooks.h" // Custom: Draenor garrisons
 #include "Battleground.h"
 #include "Group.h"
 #include "InstanceSaveMgr.h"
@@ -143,6 +144,14 @@ Map* MapInstanced::CreateInstanceForPlayer(const uint32 mapId, Player* player)
         map = FindInstanceMap(houseInstanceId);
         if (!map)
             map = CreateInstance(houseInstanceId, nullptr, DUNGEON_DIFFICULTY_NORMAL, player);
+    }
+    // Custom: mod-esteria-garrison (WHE F-182): each owner's garrison is its own instance; visitors join the owner's.
+    else if (EsteriaGarrisonHooks::InstancePicker pick = EsteriaGarrisonHooks::Instance.load();
+             uint32 garrisonInstanceId = pick ? pick(player, mapId) : 0)
+    {
+        map = FindInstanceMap(garrisonInstanceId);
+        if (!map)
+            map = CreateInstance(garrisonInstanceId, nullptr, DUNGEON_DIFFICULTY_NORMAL, player);
     }
     else
     {

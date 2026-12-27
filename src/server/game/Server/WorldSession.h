@@ -760,6 +760,8 @@ public:                                                 // opcodes handlers
     void HandleRequestResearchHistoryOpcode(WorldPacket& recvData);
     // Custom: player housing, forwarded to mod-esteria-housing (Handlers/EsteriaHousingHooks.h)
     void HandleEsteriaHousingOpcode(WorldPacket& recvData);
+    // Custom: Draenor garrisons, forwarded to mod-esteria-garrison (Handlers/EsteriaGarrisonHooks.h)
+    void HandleEsteriaGarrisonOpcode(WorldPacket& recvData);
     void HandlePlayerLoginFromDB(LoginQueryHolder const& holder);
     void HandlePlayerLoginToCharInWorld(Player* pCurrChar);
     void HandlePlayerLoginToCharOutOfWorld(Player* pCurrChar);

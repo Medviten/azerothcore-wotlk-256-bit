@@ -1463,6 +1463,10 @@ void OpcodeTable::Initialize()
     /*0x541*/ DEFINE_SERVER_OPCODE_HANDLER(SMSG_ESTERIA_HOUSING_LAYOUT,                                        STATUS_NEVER);
     /*0x542*/ DEFINE_SERVER_OPCODE_HANDLER(SMSG_ESTERIA_HOUSING_NEIGHBORHOOD,                                  STATUS_NEVER);
     /*0x543*/ DEFINE_SERVER_OPCODE_HANDLER(SMSG_ESTERIA_HOUSING_COMMERCE,                                      STATUS_NEVER);
+    // Custom: Draenor garrisons (mod-esteria-garrison, WHE F-182), forwarded through EsteriaGarrisonHooks
+    /*0x54A*/ DEFINE_HANDLER(CMSG_ESTERIA_GARRISON_HELLO,                                                    STATUS_LOGGEDIN,   PROCESS_THREADUNSAFE,   &WorldSession::HandleEsteriaGarrisonOpcode              );
+    /*0x54B*/ DEFINE_SERVER_OPCODE_HANDLER(SMSG_ESTERIA_GARRISON_STATE,                                       STATUS_NEVER);
+    /*0x54C*/ DEFINE_HANDLER(CMSG_ESTERIA_GARRISON_ACTION,                                                   STATUS_LOGGEDIN,   PROCESS_THREADUNSAFE,   &WorldSession::HandleEsteriaGarrisonOpcode              );
 
 #undef DEFINE_HANDLER
 #undef DEFINE_SERVER_OPCODE_HANDLER
