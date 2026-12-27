@@ -66,6 +66,12 @@ void MapGridManager::UnloadGrid(uint16 const x, uint16 const y)
         grid->VisitAllCells(visitor);
     }
 
+    // Custom: idle grid unloading (Map::UnloadIdleGrids) unloads at runtime, so the counts must stay right
+    if (grid->IsObjectDataLoaded())
+        --_loadedGridsCount;
+    --_createdGridsCount;
+
+    std::lock_guard<std::mutex> guard(_gridLock);
     _mapGrid[x][y] = nullptr;
 }
 

@@ -23,6 +23,7 @@
 #include "MMapMgr.h"
 #include "IVMapMgr.h"
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 class Map;
@@ -73,12 +74,14 @@ protected:
     std::shared_ptr<dtNavMesh> _navMesh;
     // navMeshQuery is not thread safe and needs its own instance per map
     MMAP::ManagedNavMeshQuery _navMeshQuery;
+    std::unordered_map<uint32 /*packed tile*/, dtTileRef> _tileRefs; // Custom: idle grid unloading, see UnloadMMapTile
 
     struct SwapNavMesh
     {
         uint32 mapId;
         std::shared_ptr<dtNavMesh> navMesh;
         MMAP::ManagedNavMeshQuery navMeshQuery;
+        std::unordered_map<uint32 /*packed tile*/, dtTileRef> tileRefs;
     };
     std::vector<SwapNavMesh> _swapNavMeshes; // I-385, base maps only
     bool _swapNavMeshesLoaded = false;        // loaded with the first tile, see LoadMMapTile
@@ -93,6 +96,7 @@ public:
 
     int LoadVMapTile(uint32 tileX, uint32 tileY);
     int LoadMMapTile(uint32 tileX, uint32 tileY);
+    void UnloadMMapTile(uint32 tileX, uint32 tileY); // Custom: idle grid unloading
     void LoadSwapNavMeshes(); // I-385
 
     DynamicVMapCollisionData& GetDynamicTree() { return _dynamicVMapData; }

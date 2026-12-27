@@ -38,7 +38,9 @@
 #include "Pet.h"
 #include "PoolMgr.h"
 #include "ScriptMgr.h"
+#include "StringConvert.h"
 #include "TC9Sidecar.h"
+#include "Tokenize.h"
 #include "Transport.h"
 #include "VMapFactory.h"
 #include "Vehicle.h"
@@ -85,6 +87,15 @@ Map::Map(uint32 id, uint32 InstanceId, uint8 SpawnMode, Map* _parent) :
     _poolData = sPoolMgr->InitPoolsForMap(this);
 
     _lazyPhaseMask = sWorld->getIntConfig(CONFIG_LAZY_PHASE_MASK); // Custom: F-180
+
+    // Custom: idle grid unloading, continents only: an instance is unloaded whole, preloaded grids are wanted
+    if (!Instanceable() && !sWorld->getBoolConfig(CONFIG_PRELOAD_ALL_NON_INSTANCED_MAP_GRIDS))
+    {
+        _gridUnloadAllowed = true;
+        for (std::string_view mapId : Acore::Tokenize(sWorld->getStringConfig(CONFIG_GRID_UNLOAD_IGNORE_MAPS), ',', false))
+            if (Acore::StringTo<uint32>(mapId) == id)
+                _gridUnloadAllowed = false;
+    }
 }
 
 // Hook called after map is created AND after added to map list
@@ -534,6 +545,8 @@ void Map::Update(const uint32 t_diff, const uint32 s_diff, bool  /*thread*/)
 
     UpdateWeather(t_diff);
     UpdateExpiredCorpses(t_diff);
+
+    UnloadIdleGrids(t_diff); // Custom: after the move lists are done, so no pending move points into a grid
 
     sScriptMgr->OnMapUpdate(this, t_diff);
 
@@ -1200,12 +1213,193 @@ void Map::MoveAllDynamicObjectsInMoveList()
 
 bool Map::UnloadGrid(MapGridType& grid)
 {
+    uint16 const x = grid.GetX(); // grid is freed by the unload
+    uint16 const y = grid.GetY();
     _lazyPhaseGrids.erase(grid.GetId()); // Custom: F-180
-    _mapGridManager.UnloadGrid(grid.GetX(), grid.GetY());
+    _mapGridManager.UnloadGrid(x, y);
 
     ASSERT(i_objectsToRemove.empty());
-    LOG_DEBUG("maps", "Unloading grid[{}, {}] for map {} finished", grid.GetX(), grid.GetY(), GetId());
+    LOG_DEBUG("maps", "Unloading grid[{}, {}] for map {} finished", x, y, GetId());
     return true;
+}
+
+// Custom: idle grid unloading. Every 10 seconds, frees a few of this map's grids that no player has been in or
+// next to for GridUnload.Delay: their objects, terrain and navmesh tiles. A player coming near loads them again
+// from the DB, as on first visit. Vmap tiles stay: their models are cached for the whole process anyway
+void Map::UnloadIdleGrids(uint32 diff)
+{
+    static constexpr uint32 GRID_UNLOAD_CHECK_INTERVAL = 10 * IN_MILLISECONDS;
+    static constexpr uint32 GRID_UNLOAD_MAX_PER_CHECK = 16; // spreads a mass unload (e.g. after startup) over updates
+
+    // Read every update, so `.reload config` with GridUnload.Delay = 0 stops it at once
+    uint32 const delay = sWorld->getIntConfig(CONFIG_GRID_UNLOAD_DELAY);
+    if (!_gridUnloadAllowed || !delay)
+        return;
+
+    _gridUnloadTimer += diff;
+    if (_gridUnloadTimer < GRID_UNLOAD_CHECK_INTERVAL)
+        return;
+
+    uint32 const elapsed = _gridUnloadTimer;
+    _gridUnloadTimer = 0;
+
+    // A player's own grid and its eight neighbours, as for F-180: a grid is wider than any visibility distance
+    std::unordered_set<uint32> nearPlayers;
+    for (MapRefMgr::iterator itr = m_mapRefMgr.begin(); itr != m_mapRefMgr.end(); ++itr)
+    {
+        Player* player = itr->GetSource();
+        if (!player)
+            continue;
+
+        GridCoord const center = Acore::ComputeGridCoord(player->GetPositionX(), player->GetPositionY());
+        for (int32 dx = -1; dx <= 1; ++dx)
+        {
+            for (int32 dy = -1; dy <= 1; ++dy)
+            {
+                int32 const x = int32(center.x_coord) + dx;
+                int32 const y = int32(center.y_coord) + dy;
+                if (x >= 0 && y >= 0 && x < MAX_NUMBER_OF_GRIDS && y < MAX_NUMBER_OF_GRIDS)
+                    nearPlayers.insert(y * MAX_NUMBER_OF_GRIDS + x);
+            }
+        }
+    }
+
+    uint32 unloaded = 0;
+    for (GridRefMgr<MapGridType>::iterator i = GridRefMgr<MapGridType>::begin(); i != GridRefMgr<MapGridType>::end();)
+    {
+        MapGridType* grid = i->GetSource();
+        ++i; // before the grid can be freed
+
+        uint32 const gridId = grid->GetId();
+        if (nearPlayers.count(gridId))
+        {
+            _gridIdleTimes.erase(gridId);
+            continue;
+        }
+
+        uint32& idleTime = _gridIdleTimes[gridId];
+        idleTime += elapsed;
+        if (idleTime < delay || unloaded >= GRID_UNLOAD_MAX_PER_CHECK || !CanUnloadIdleGrid(*grid))
+            continue;
+
+        _gridIdleTimes.erase(gridId);
+        UnloadIdleGrid(*grid);
+        ++unloaded;
+    }
+
+    if (unloaded)
+        LOG_DEBUG("maps", "Map {}: unloaded {} idle grids, {} grids left", GetId(), unloaded, GetCreatedGridsCount());
+}
+
+namespace
+{
+    // Custom: idle grid unloading, whether a reload from the DB brings back everything in the grid as it is.
+    // Anything spawned at runtime (summons, dynamic objects, corpses), kept active, fighting, riding a transport or
+    // owned would be lost or left dangling; a wandered-in creature whose home grid is loaded wouldn't come back
+    struct IdleGridUnloadCheck
+    {
+        explicit IdleGridUnloadCheck(Map* map) : _map(map) { }
+
+        void Visit(CreatureMapType& creatures)
+        {
+            for (auto itr = creatures.begin(); itr != creatures.end() && CanUnload; ++itr)
+            {
+                Creature* creature = itr->GetSource();
+                // a vehicle's accessory goes with its DB-spawned vehicle, as in Map::UnloadAll
+                bool const accessory = creature->GetVehicleBase() && creature->GetVehicleBase()->ToCreature()
+                    && creature->GetVehicleBase()->ToCreature()->GetSpawnId();
+                if ((!creature->GetSpawnId() && !accessory) || creature->isActiveObject() || creature->IsInCombat()
+                    || creature->GetTransport() || creature->GetCharmerOrOwnerGUID())
+                {
+                    CanUnload = false;
+                    return;
+                }
+
+                if (CreatureData const* data = creature->GetCreatureData())
+                    if (Acore::ComputeGridCoord(data->posX, data->posY) != Acore::ComputeGridCoord(creature->GetPositionX(), creature->GetPositionY())
+                        && _map->IsGridLoaded(data->posX, data->posY))
+                        CanUnload = false;
+            }
+        }
+
+        void Visit(GameObjectMapType& gameObjects)
+        {
+            for (auto itr = gameObjects.begin(); itr != gameObjects.end() && CanUnload; ++itr)
+            {
+                GameObject* go = itr->GetSource();
+                if (!go->GetSpawnId() || go->isActiveObject() || go->GetOwnerGUID())
+                    CanUnload = false;
+            }
+        }
+
+        template<class T> void Visit(GridRefMgr<T>& objects)
+        {
+            if (!objects.IsEmpty())
+                CanUnload = false;
+        }
+
+        bool CanUnload = true;
+
+    private:
+        Map* _map;
+    };
+
+    // Custom: idle grid unloading, with SaveRespawnTimeImmediately off the respawn times are only saved on removal
+    struct IdleGridSaveRespawnTimes
+    {
+        void Visit(CreatureMapType& creatures)
+        {
+            for (auto itr = creatures.begin(); itr != creatures.end(); ++itr)
+                itr->GetSource()->SaveRespawnTime();
+        }
+
+        void Visit(GameObjectMapType& gameObjects)
+        {
+            for (auto itr = gameObjects.begin(); itr != gameObjects.end(); ++itr)
+                itr->GetSource()->SaveRespawnTime();
+        }
+
+        template<class T> void Visit(GridRefMgr<T>&) { }
+    };
+}
+
+bool Map::CanUnloadIdleGrid(MapGridType& grid)
+{
+    uint32 const gridId = grid.GetId();
+    if (std::unordered_set<Corpse*> const* corpses = GetCorpsesInGrid(gridId))
+        if (!corpses->empty())
+            return false;
+
+    if (!grid.IsObjectDataLoaded())
+        return true;
+
+    // Static transports (elevators) are loaded by their grid but aren't in it: a reload would spawn them twice
+    for (ObjectGuid::LowType const& spawnId : sObjectMgr->GetGridObjectGuids(GetId(), GetSpawnMode(), gridId).gameobjects)
+        if (GameObjectData const* data = sObjectMgr->GetGameObjectData(spawnId))
+            if (sObjectMgr->IsGameObjectStaticTransport(data->id))
+                return false;
+
+    IdleGridUnloadCheck check(this);
+    TypeContainerVisitor<IdleGridUnloadCheck, GridTypeMapContainer> visitor(check);
+    grid.VisitAllCells(visitor);
+    return check.CanUnload;
+}
+
+void Map::UnloadIdleGrid(MapGridType& grid)
+{
+    uint16 const x = grid.GetX();
+    uint16 const y = grid.GetY();
+
+    if (grid.IsObjectDataLoaded() && !sWorld->getBoolConfig(CONFIG_SAVE_RESPAWN_TIME_IMMEDIATELY))
+    {
+        IdleGridSaveRespawnTimes saver;
+        TypeContainerVisitor<IdleGridSaveRespawnTimes, GridTypeMapContainer> visitor(saver);
+        grid.VisitAllCells(visitor);
+    }
+
+    sScriptMgr->OnUnloadGridMap(this, grid.GetTerrainData(), x, y);
+    _mapCollisionData.UnloadMMapTile(x, y);
+    UnloadGrid(grid);
 }
 
 void Map::RemoveAllPlayers()

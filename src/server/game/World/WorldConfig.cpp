@@ -702,6 +702,9 @@ void WorldConfig::BuildConfigCache()
     SetConfigValue<bool>(CONFIG_PRELOAD_ALL_NON_INSTANCED_MAP_GRIDS, "PreloadAllNonInstancedMapGrids", false);
     // Custom: F-180, phase 1 (every spawn players see by default) can't be lazy
     SetConfigValue<uint32>(CONFIG_LAZY_PHASE_MASK, "Phasing.LazyLoadMask", 0, ConfigValueCache::Reloadable::No, [](uint32 const& value) { return !(value & PHASEMASK_NORMAL); }, "phase 1 not set");
+    // Custom: idle grid unloading; the delay is reloadable, the ignored maps are read when a map is created
+    SetConfigValue<uint32>(CONFIG_GRID_UNLOAD_DELAY, "GridUnload.Delay", 0);
+    SetConfigValue<std::string>(CONFIG_GRID_UNLOAD_IGNORE_MAPS, "GridUnload.IgnoreMaps", "", ConfigValueCache::Reloadable::No);
 
     // ICC buff override
     SetConfigValue<uint32>(CONFIG_ICC_BUFF_HORDE, "ICC.Buff.Horde", 73822);

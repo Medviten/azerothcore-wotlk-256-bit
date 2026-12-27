@@ -85,10 +85,40 @@ int MapCollisionData::LoadMMapTile(uint32 tileX, uint32 tileY)
     if (!_mmapData._swapNavMeshesLoaded)
         LoadSwapNavMeshes();
 
+    uint32 const tileId = tileX << 16 | tileY;
+    dtTileRef tileRef = 0;
     for (MMapData::SwapNavMesh& swap : _mmapData._swapNavMeshes)
-        MMAP::MMapMgr::LoadTile(swap.navMesh.get(), swap.mapId, tileX, tileY);
+        if (MMAP::MMapMgr::LoadTile(swap.navMesh.get(), swap.mapId, tileX, tileY, &tileRef))
+            swap.tileRefs[tileId] = tileRef;
 
-    return MMAP::MMapMgr::LoadTile(_mmapData._navMesh.get(), _map.GetId(), tileX, tileY);
+    if (!MMAP::MMapMgr::LoadTile(_mmapData._navMesh.get(), _map.GetId(), tileX, tileY, &tileRef))
+        return MMAP::MMAP_LOAD_RESULT_ERROR;
+
+    _mmapData._tileRefs[tileId] = tileRef;
+    return MMAP::MMAP_LOAD_RESULT_OK;
+}
+
+// Custom: idle grid unloading, frees the tile LoadMMapTile added to the navmesh and the swap navmeshes.
+// Only for a base map: an instance shares its parent's navmesh
+void MapCollisionData::UnloadMMapTile(uint32 tileX, uint32 tileY)
+{
+    uint32 const tileId = tileX << 16 | tileY;
+    auto removeTile = [tileId](dtNavMesh* navMesh, std::unordered_map<uint32, dtTileRef>& tileRefs)
+    {
+        auto itr = tileRefs.find(tileId);
+        if (itr == tileRefs.end())
+            return;
+
+        // The tile was added with DT_TILE_FREE_DATA, so detour frees its data here
+        navMesh->removeTile(itr->second, nullptr, nullptr);
+        tileRefs.erase(itr);
+    };
+
+    for (MMapData::SwapNavMesh& swap : _mmapData._swapNavMeshes)
+        removeTile(swap.navMesh.get(), swap.tileRefs);
+
+    if (_isBaseMap && _mmapData._navMesh)
+        removeTile(_mmapData._navMesh.get(), _mmapData._tileRefs);
 }
 
 bool StaticVMapCollisionData::isInLineOfSight(float x1, float y1, float z1, float x2, float y2, float z2, VMAP::ModelIgnoreFlags ignoreFlags) const

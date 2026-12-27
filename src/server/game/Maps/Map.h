@@ -721,6 +721,14 @@ private:
     uint32 _lazyPhaseMask{0};
     uint32 _lazyPhaseTimer{0};
 
+    // Custom: idle grid unloading (GridUnload.Delay), per created grid how long no player was in it or next to it
+    void UnloadIdleGrids(uint32 diff);
+    bool CanUnloadIdleGrid(MapGridType& grid);
+    void UnloadIdleGrid(MapGridType& grid);
+    std::unordered_map<uint32 /*gridId*/, uint32 /*idle ms*/> _gridIdleTimes;
+    bool _gridUnloadAllowed{false}; // a continent not in GridUnload.IgnoreMaps
+    uint32 _gridUnloadTimer{0};
+
     std::unordered_map<uint32, uint32> _zonePlayerCountMap;
 
     ZoneDynamicInfoMap _zoneDynamicInfo;

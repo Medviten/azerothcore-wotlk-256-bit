@@ -1512,6 +1512,32 @@ PreloadAllNonInstancedMapGrids = 0
 Phasing.LazyLoadMask = 0
 
 #
+#    GridUnload.Delay
+#        Description: Time in milliseconds after which a grid on a continent (any map that is not a
+#                     dungeon, raid, battleground or arena) that no player has been in or next to is
+#                     unloaded, to save memory: its creatures and objects, terrain and navmesh tile.
+#                     A player coming near loads it again from the DB, as on first visit; respawn
+#                     times are kept. A grid holding anything a reload would not bring back as it was
+#                     stays loaded: summons, dynamic objects, corpses, active, fighting or owned
+#                     creatures and objects, a creature away from its loaded home grid, an elevator.
+#                     Checked every 10 seconds, at most 16 grids per map at a time.
+#                     Ignored with PreloadAllNonInstancedMapGrids = 1. Can be changed with
+#                     .reload config: 0 stops unloading at once (grids already unloaded load
+#                     again when players come near).
+#        Default:     0      - (Disabled, grids stay loaded until shutdown, stock behaviour)
+#                     600000 - (10 minutes)
+
+GridUnload.Delay = 0
+
+#
+#    GridUnload.IgnoreMaps
+#        Description: Comma-separated map ids whose grids never unload. Needs a restart.
+#        Example:     "571,609"
+#        Default:     "" - (None)
+
+GridUnload.IgnoreMaps = ""
+
+#
 #     DontCacheRandomMovementPaths
 #        Description: Random movement paths (calculated using MoveMaps) can be cached to save cpu time,
 #                     but this may use up considerable amount of memory and can be prevented by setting this option to 1.

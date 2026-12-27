@@ -124,6 +124,8 @@ enum ServerConfigs
     CONFIG_LFG_LOCATION_ALL,
     CONFIG_PRELOAD_ALL_NON_INSTANCED_MAP_GRIDS,
     CONFIG_LAZY_PHASE_MASK, // Custom: F-180 phase bits whose spawns load only near players in them
+    CONFIG_GRID_UNLOAD_DELAY,       // Custom: idle grid unloading
+    CONFIG_GRID_UNLOAD_IGNORE_MAPS, // Custom: idle grid unloading
     CONFIG_ITEMDELETE_METHOD,
     CONFIG_ITEMDELETE_VENDOR,
     CONFIG_ITEMDELETE_DISENCHANT,
