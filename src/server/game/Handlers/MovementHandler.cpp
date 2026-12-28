@@ -704,7 +704,7 @@ bool WorldSession::VerifyMovementInfo(MovementInfo const& movementInfo, Player* 
         return false;
     }
 
-    // mod-seamless-ocean (Kalibro's, from Esteria): a seamless sea <-> sea handoff shifts the mover ~32500 yd without a teleport;
+    // mod-seamless-ocean (Kalibros's, from Esteria): a seamless sea <-> sea handoff shifts the mover ~32500 yd without a teleport;
     // moves the client sent before it learned of the shift are dropped (no real move jumps this far).
     if (!movementInfo.HasMovementFlag(MOVEMENTFLAG_ONTRANSPORT) && movementInfo.pos.GetExactDist2d(mover) > 10000.0f)
         return false;
