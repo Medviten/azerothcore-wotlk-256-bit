@@ -1370,15 +1370,15 @@ bool Map::CanUnloadIdleGrid(MapGridType& grid)
         if (!corpses->empty())
             return false;
 
-    if (!grid.IsObjectDataLoaded())
-        return true;
-
     // Static transports (elevators) are loaded by their grid but aren't in it: a reload would spawn them twice
-    for (ObjectGuid::LowType const& spawnId : sObjectMgr->GetGridObjectGuids(GetId(), GetSpawnMode(), gridId).gameobjects)
-        if (GameObjectData const* data = sObjectMgr->GetGameObjectData(spawnId))
-            if (sObjectMgr->IsGameObjectStaticTransport(data->id))
-                return false;
+    if (grid.IsObjectDataLoaded())
+        for (ObjectGuid::LowType const& spawnId : sObjectMgr->GetGridObjectGuids(GetId(), GetSpawnMode(), gridId).gameobjects)
+            if (GameObjectData const* data = sObjectMgr->GetGameObjectData(spawnId))
+                if (sObjectMgr->IsGameObjectStaticTransport(data->id))
+                    return false;
 
+    // Visited even when the grid's DB objects never loaded: AddToMap puts a non-active object in a grid that is only
+    // created (Battlefield::SpawnGameObject adds before setActive, and Wintergrasp keeps the pointers)
     IdleGridUnloadCheck check(this);
     TypeContainerVisitor<IdleGridUnloadCheck, GridTypeMapContainer> visitor(check);
     grid.VisitAllCells(visitor);
@@ -1390,7 +1390,7 @@ void Map::UnloadIdleGrid(MapGridType& grid)
     uint16 const x = grid.GetX();
     uint16 const y = grid.GetY();
 
-    if (grid.IsObjectDataLoaded() && !sWorld->getBoolConfig(CONFIG_SAVE_RESPAWN_TIME_IMMEDIATELY))
+    if (!sWorld->getBoolConfig(CONFIG_SAVE_RESPAWN_TIME_IMMEDIATELY))
     {
         IdleGridSaveRespawnTimes saver;
         TypeContainerVisitor<IdleGridSaveRespawnTimes, GridTypeMapContainer> visitor(saver);
