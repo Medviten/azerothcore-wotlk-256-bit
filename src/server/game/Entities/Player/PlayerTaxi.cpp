@@ -114,7 +114,7 @@ bool PlayerTaxi::LoadTaxiMask(std::string_view data)
     return !warn;
 }
 
-void PlayerTaxi::AppendTaximaskTo(ByteBuffer& data, bool all)
+void PlayerTaxi::AppendTaximaskTo(ByteBuffer& data, bool all, TaxiMask const* filter /*= nullptr*/)
 {
     // Custom: the client reads one 64-bit word per 64 node ids of its TaxiNodes.dbc, (max id / 64) + 1 of them
     // (14 uint32 for stock's, whose ids end at 440), so send that many rather than all of TaxiMaskSize
@@ -129,7 +129,7 @@ void PlayerTaxi::AppendTaximaskTo(ByteBuffer& data, bool all)
     else
     {
         for (uint32 i = 0; i < count; i++)
-            data << uint32(m_taximask[i]);                  // known nodes
+            data << uint32(filter ? m_taximask[i] & (*filter)[i] : m_taximask[i]); // known nodes (Custom: filter, Taxi.CrossFaction)
     }
 }
 

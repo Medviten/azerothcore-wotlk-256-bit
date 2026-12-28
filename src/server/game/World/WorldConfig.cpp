@@ -299,6 +299,10 @@ void WorldConfig::BuildConfigCache()
     SetConfigValue<float>(CONFIG_TAXI_FLIGHT_SPEED, "TaxiFlightSpeed", 32.0f, ConfigValueCache::Reloadable::Yes,
         [](float const& value) { return value > 0.01f && value <= 50.0f; }, "> 0.01 && <= 50");
     SetConfigValue<uint32>(CONFIG_INSTANT_TAXI, "InstantFlightPaths", 0);
+    SetConfigValue<bool>(CONFIG_TAXI_CROSS_FACTION, "Taxi.CrossFaction", false);
+    SetConfigValue<bool>(CONFIG_TAXI_CROSS_FACTION_SHARED_MENU, "Taxi.CrossFaction.SharedMenu", true);
+    SetConfigValue<bool>(CONFIG_TAXI_CROSS_FACTION_SHOW_HORDE, "Taxi.CrossFaction.ShowHorde", true);
+    SetConfigValue<bool>(CONFIG_TAXI_CROSS_FACTION_SHOW_ALLIANCE, "Taxi.CrossFaction.ShowAlliance", true);
 
     SetConfigValue<bool>(CONFIG_INSTANCE_IGNORE_LEVEL, "Instance.IgnoreLevel", false);
     SetConfigValue<bool>(CONFIG_INSTANCE_IGNORE_RAID, "Instance.IgnoreRaid", false);

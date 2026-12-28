@@ -1872,6 +1872,40 @@ AllFlightPaths = 0
 TaxiFlightSpeed = 32.0
 
 #
+#    Taxi.CrossFaction
+#        Description: Players can use the flight masters of the other faction (for servers that make
+#                     them friendly). The menu opens at the node the flight master stands at, flights
+#                     use that node's mount, and a route must start there. The Horde and Alliance
+#                     networks meet at neutral nodes (Ratchet, Booty Bay, Gadgetzan...), so a flight
+#                     from a Horde node to an Alliance one changes networks at a neutral node.
+#        Default:     0 - (Disabled, stock: an opposite-faction flight master opens the menu at the
+#                          nearest node of the player's own faction)
+#                     1 - (Enabled)
+
+Taxi.CrossFaction = 0
+
+#
+#    Taxi.CrossFaction.SharedMenu
+#        Description: With Taxi.CrossFaction, which destinations a flight master offers.
+#        Default:     1 - (Every flight master offers the same menu: the networks chosen by
+#                          Taxi.CrossFaction.ShowHorde and Taxi.CrossFaction.ShowAlliance, plus neutral nodes)
+#                     0 - (A flight master offers only its own network: Horde and neutral nodes at a
+#                          Horde node, Alliance and neutral nodes at an Alliance node, both at a neutral node)
+
+Taxi.CrossFaction.SharedMenu = 1
+
+#
+#    Taxi.CrossFaction.ShowHorde
+#    Taxi.CrossFaction.ShowAlliance
+#        Description: With Taxi.CrossFaction.SharedMenu, whether the menu offers Horde (Alliance) nodes.
+#                     Neutral nodes are offered while either is on; the player's current node always is.
+#        Default:     1 - (Enabled)
+#                     0 - (Disabled)
+
+Taxi.CrossFaction.ShowHorde = 1
+Taxi.CrossFaction.ShowAlliance = 1
+
+#
 #    InstantFlightPaths
 #        Description: Flight paths will take players to their destination instantly instead
 #                     of making them wait while flying.

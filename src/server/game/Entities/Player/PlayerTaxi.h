@@ -58,7 +58,7 @@ public:
             return false;
     }
 
-    void AppendTaximaskTo(ByteBuffer& data, bool all);
+    void AppendTaximaskTo(ByteBuffer& data, bool all, TaxiMask const* filter = nullptr);
 
     // Destinations
     bool LoadTaxiDestinationsFromString(std::string const& values, TeamId teamId);

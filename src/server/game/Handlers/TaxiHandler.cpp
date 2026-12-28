@@ -21,8 +21,61 @@
 #include "Player.h"
 #include "ScriptMgr.h"
 #include "WaypointMovementGenerator.h"
+#include "World.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
+
+// Custom: Taxi.CrossFaction, the nodes a flight master standing at curloc offers and flies to
+static TaxiMask GetCrossFactionTaxiMask(uint32 curloc)
+{
+    uint8 field = uint8((curloc - 1) / 32);
+    uint32 submask = 1 << ((curloc - 1) % 32);
+    if (!curloc || field >= TaxiMaskSize)
+        return sTaxiNodesMask;
+
+    bool horde, alliance;
+    if (sWorld->getBoolConfig(CONFIG_TAXI_CROSS_FACTION_SHARED_MENU))
+    {
+        horde = sWorld->getBoolConfig(CONFIG_TAXI_CROSS_FACTION_SHOW_HORDE);
+        alliance = sWorld->getBoolConfig(CONFIG_TAXI_CROSS_FACTION_SHOW_ALLIANCE);
+    }
+    else
+    {
+        // the flight master's own network; a neutral node has both mounts, so it is in both
+        horde = sHordeTaxiNodesMask[field] & submask;
+        alliance = sAllianceTaxiNodesMask[field] & submask;
+        if (!horde && !alliance)
+            return sTaxiNodesMask; // death knight node
+    }
+
+    TaxiMask allowed;
+    for (uint8 i = 0; i < TaxiMaskSize; ++i)
+        allowed[i] = (horde ? sHordeTaxiNodesMask[i] : 0) | (alliance ? sAllianceTaxiNodesMask[i] : 0) | sDeathKnightTaxiNodesMask[i];
+    allowed[field] |= submask;
+    return allowed;
+}
+
+// Custom: Taxi.CrossFaction, a route must start at the flight master's own node (else the first leg is a straight line
+// from the flight master to wherever nodes[0] is) and use only nodes its menu offers
+static bool IsCrossFactionTaxiRouteAllowed(Player* player, Creature* npc, std::vector<uint32> const& nodes)
+{
+    // Grimwing (29480) shows the taxicheat menu, see SendTaxiMenu
+    if (!sWorld->getBoolConfig(CONFIG_TAXI_CROSS_FACTION) || player->isTaxiCheater() || npc->GetEntry() == 29480 || nodes.empty())
+        return true;
+
+    uint32 curloc = sObjectMgr->GetNearestTaxiNode(*npc, player->GetTeamId(true));
+    if (nodes.front() != curloc)
+        return false;
+
+    TaxiMask allowed = GetCrossFactionTaxiMask(curloc);
+    for (uint32 node : nodes)
+    {
+        uint8 field = uint8((node - 1) / 32);
+        if (!node || field >= TaxiMaskSize || !(allowed[field] & (1 << ((node - 1) % 32))))
+            return false;
+    }
+    return true;
+}
 
 void WorldSession::HandleTaxiNodeStatusQueryOpcode(WorldPacket& recvData)
 {
@@ -99,7 +152,14 @@ void WorldSession::SendTaxiMenu(Creature* unit)
     data << uint32(1);
     data << unit->GetGUID();
     data << uint32(curloc);
-    GetPlayer()->m_taxi.AppendTaximaskTo(data, GetPlayer()->isTaxiCheater());
+    // Custom: Taxi.CrossFaction, filter the menu to the nodes this flight master offers
+    if (sWorld->getBoolConfig(CONFIG_TAXI_CROSS_FACTION) && !GetPlayer()->isTaxiCheater())
+    {
+        TaxiMask allowed = GetCrossFactionTaxiMask(curloc);
+        GetPlayer()->m_taxi.AppendTaximaskTo(data, false, &allowed);
+    }
+    else
+        GetPlayer()->m_taxi.AppendTaximaskTo(data, GetPlayer()->isTaxiCheater());
     SendPacket(&data);
 
     LOG_DEBUG("network", "WORLD: Sent SMSG_SHOWTAXINODES");
@@ -197,6 +257,12 @@ void WorldSession::HandleActivateTaxiExpressOpcode(WorldPacket& recvData)
         return;
 
     LOG_DEBUG("network", "WORLD: Received CMSG_ACTIVATETAXIEXPRESS from {} to {}", nodes.front(), nodes.back());
+
+    if (!IsCrossFactionTaxiRouteAllowed(GetPlayer(), npc, nodes))
+    {
+        SendActivateTaxiReply(ERR_TAXINOSUCHPATH);
+        return;
+    }
 
     GetPlayer()->ActivateTaxiPathTo(nodes, npc, 0);
 }
@@ -308,6 +374,12 @@ void WorldSession::HandleActivateTaxiOpcode(WorldPacket& recvData)
             SendActivateTaxiReply(ERR_TAXINOTVISITED);
             return;
         }
+    }
+
+    if (!IsCrossFactionTaxiRouteAllowed(GetPlayer(), npc, nodes))
+    {
+        SendActivateTaxiReply(ERR_TAXINOSUCHPATH);
+        return;
     }
 
     GetPlayer()->ActivateTaxiPathTo(nodes, npc, 0);
