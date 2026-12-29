@@ -368,6 +368,31 @@ namespace
         }
     }
 
+    // Custom: WHE F-193. Moves the just saved character, and its hearthstone, to its race's start in the phase, if it
+    // has one. Death Knights keep Acherus
+    bool SaveCreatePhaseStart(CharacterDatabaseTransaction trans, Player* player, CharacterCreatePhase const& phase)
+    {
+        auto itr = phase.raceStarts.find(player->getRace(true));
+        if (itr == phase.raceStarts.end() || player->GetMapId() == 609)
+            return false;
+
+        WorldLocation const& start = itr->second;
+        uint32 const zone = phase.raceStartZones.at(itr->first);
+        trans->Append("UPDATE characters SET map = {}, zone = {}, position_x = {}, position_y = {}, position_z = {}, "
+            "orientation = {} WHERE guid = {}", start.GetMapId(), zone, start.GetPositionX(), start.GetPositionY(),
+            start.GetPositionZ(), start.GetOrientation(), player->GetGUID().GetCounter());
+
+        CharacterDatabasePreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_INS_PLAYER_HOMEBIND);
+        stmt->SetData(0, player->GetGUID().GetRawValue());
+        stmt->SetData(1, uint16(start.GetMapId()));
+        stmt->SetData(2, uint16(zone));
+        stmt->SetData(3, start.GetPositionX());
+        stmt->SetData(4, start.GetPositionY());
+        stmt->SetData(5, start.GetPositionZ());
+        trans->Append(stmt);
+        return true;
+    }
+
     // Custom: WHE F-193, the row Player::_SaveAuras would write for the phase aura (effect 0, no duration)
     void SaveCreatePhaseAura(CharacterDatabaseTransaction trans, ObjectGuid guid, uint32 spellId)
     {
@@ -760,7 +785,8 @@ void WorldSession::HandleCharCreateOpcode(WorldPacket& recvData)
             createInfo->CharCount++;
 
             // Custom: WHE F-193, saved as an aura the character already has, so the first login loads into the phase
-            if (createPhase && !StartsInQuestPhasedZone(createInfo->Race, createInfo->Class))
+            if (createPhase && (SaveCreatePhaseStart(characterTransaction, newChar.get(), *createPhase)
+                || !StartsInQuestPhasedZone(createInfo->Race, createInfo->Class)))
                 SaveCreatePhaseAura(characterTransaction, newChar->GetGUID(), createPhase->auraSpell);
 
             if (createInfo->HasRetailLook)

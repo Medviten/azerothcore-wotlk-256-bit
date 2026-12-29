@@ -590,6 +590,8 @@ struct CharacterCreatePhase
 {
     uint32 auraSpell = 0;                                   // the phase aura, kept until cancelled
     uint32 mirrorItem = 0;                                  // turns the aura on and off, 0 = none
+    std::unordered_map<uint8, WorldLocation> raceStarts;    // race -> its start in this phase (playercreateinfo_phase)
+    std::unordered_map<uint8, uint32> raceStartZones;
 };
 
 struct RepSpillover

@@ -8751,7 +8751,36 @@ void ObjectMgr::LoadCharacterCreatePhases()
         } while (result->NextRow());
     }
 
-    LOG_INFO("server.loading", ">> Loaded {} character creation phases in {} ms", _characterCreatePhaseStore.size(), GetMSTimeDiffToNow(oldMSTime));
+    uint32 starts = 0;
+    if (WorldDatabase.Query("SHOW TABLES LIKE 'playercreateinfo_phase'"))
+    {
+        //                                                0      1     2    3     4           5           6           7
+        if (QueryResult result = WorldDatabase.Query("SELECT phase, race, map, zone, position_x, position_y, position_z, orientation FROM playercreateinfo_phase"))
+        {
+            do
+            {
+                Field* fields = result->Fetch();
+                auto itr = _characterCreatePhaseStore.find(fields[0].Get<uint8>());
+                if (itr == _characterCreatePhaseStore.end()) // a phase this realm lacks
+                    continue;
+
+                uint8 const race = fields[1].Get<uint8>();
+                WorldLocation const start(fields[2].Get<uint32>(), fields[4].Get<float>(), fields[5].Get<float>(), fields[6].Get<float>(), fields[7].Get<float>());
+                MapEntry const* map = sMapStore.LookupEntry(start.GetMapId());
+                if (!map || map->Instanceable() || !MapMgr::IsValidMapCoord(start))
+                {
+                    LOG_ERROR("sql.sql", "Table `playercreateinfo_phase`: phase {} race {} has an invalid position, ignored.", itr->first, race);
+                    continue;
+                }
+
+                itr->second.raceStarts[race] = start;
+                itr->second.raceStartZones[race] = fields[3].Get<uint32>();
+                ++starts;
+            } while (result->NextRow());
+        }
+    }
+
+    LOG_INFO("server.loading", ">> Loaded {} character creation phases with {} start positions in {} ms", _characterCreatePhaseStore.size(), starts, GetMSTimeDiffToNow(oldMSTime));
     LOG_INFO("server.loading", " ");
 }
 
