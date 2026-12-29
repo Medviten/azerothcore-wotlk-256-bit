@@ -585,6 +585,13 @@ struct ReputationOnKillEntry
     bool TeamDependent;
 };
 
+// Custom: WHE F-193, a world phase a new character can start in (character_create_phase)
+struct CharacterCreatePhase
+{
+    uint32 auraSpell = 0;                                   // the phase aura, kept until cancelled
+    uint32 mirrorItem = 0;                                  // turns the aura on and off, 0 = none
+};
+
 struct RepSpillover
 {
     uint32 faction;
@@ -1131,6 +1138,12 @@ public:
     // F-194 Cata zone phasing progression
     void LoadPhaseDefinitions();
     void LoadTerrainSwapPhases(); // Custom: F-152
+    void LoadCharacterCreatePhases(); // Custom: WHE F-193
+    [[nodiscard]] CharacterCreatePhase const* GetCharacterCreatePhase(uint8 id) const
+    {
+        auto itr = _characterCreatePhaseStore.find(id);
+        return itr != _characterCreatePhaseStore.end() ? &itr->second : nullptr;
+    }
     [[nodiscard]] PhaseDefinitionStore const& GetPhaseDefinitionStore() const { return _phaseDefinitionStore; }
     [[nodiscard]] TerrainSwapInfo const* GetTerrainSwapInfo(uint32 mapId) const // I-385
     {
@@ -1730,6 +1743,7 @@ private:
 
     PhaseDefinitionStore _phaseDefinitionStore; // F-194 zone -> ordered phase definitions
     TerrainSwapStore _terrainSwapStore;         // I-385 map -> server terrain swap rules
+    std::unordered_map<uint8, CharacterCreatePhase> _characterCreatePhaseStore; // Custom: WHE F-193
 
     CacheVendorItemContainer _cacheVendorItemStore;
     std::unordered_map<uint32, Trainer::Trainer> _trainers;

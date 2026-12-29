@@ -345,6 +345,50 @@ void WorldSession::HandleCharEnumOpcode(WorldPacket& /*recvData*/)
         }));
 }
 
+namespace
+{
+    // Custom: WHE F-193. The start zones whose quests move the player out of phase 1: a world phase's aura keeps phase 1
+    // visible, so with it the zone's earlier NPCs would stay. Who starts there only gets the mirror, to use afterwards.
+    bool StartsInQuestPhasedZone(uint8 race, uint8 playerClass)
+    {
+        PlayerInfo const* info = sObjectMgr->GetPlayerInfo(race, playerClass);
+        if (!info)
+            return false;
+
+        switch (info->areaId)
+        {
+            case 4298: // Plaguelands: The Scarlet Enclave
+            case 4714: // Gilneas
+            case 4720: // The Lost Isles
+            case 4737: // Kezan
+            case 4755: // Gilneas City
+                return true;
+            default:
+                return info->mapId == 609; // Ebon Hold
+        }
+    }
+
+    // Custom: WHE F-193, the row Player::_SaveAuras would write for the phase aura (effect 0, no duration)
+    void SaveCreatePhaseAura(CharacterDatabaseTransaction trans, ObjectGuid guid, uint32 spellId)
+    {
+        CharacterDatabasePreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_INS_AURA);
+        uint8 index = 0;
+        stmt->SetData(index++, guid.GetRawValue());
+        stmt->SetData(index++, guid.GetRawValue()); // caster
+        stmt->SetData(index++, uint64(0));          // cast item
+        stmt->SetData(index++, spellId);
+        stmt->SetData(index++, uint8(1));           // effect mask
+        stmt->SetData(index++, uint8(1));           // recalculate mask
+        stmt->SetData(index++, uint8(1));           // stack amount
+        for (uint8 i = 0; i < 2 * MAX_SPELL_EFFECTS; ++i)
+            stmt->SetData(index++, int32(0));       // amounts, base amounts
+        stmt->SetData(index++, int32(-1));          // max duration
+        stmt->SetData(index++, int32(-1));          // remaining time
+        stmt->SetData(index, uint8(0));             // charges
+        trans->Append(stmt);
+    }
+}
+
 void WorldSession::HandleCharCreateOpcode(WorldPacket& recvData)
 {
     if (PlayerLoading() || GetPlayer())
@@ -371,6 +415,14 @@ void WorldSession::HandleCharCreateOpcode(WorldPacket& recvData)
     if (!CharacterRetailLook::ReadTail(recvData, createInfo->HasRetailLook, createInfo->RetailLook)
         || (createInfo->HasRetailLook && (createInfo->RetailLook.race != createInfo->Race
             || createInfo->RetailLook.sex != createInfo->Gender)))
+    {
+        SendCharCreate(CHAR_CREATE_FAILED);
+        return;
+    }
+
+    // Custom: WHE F-193, the outfit byte (always 0 in stock clients) is the world phase to start in. Refuse one this
+    // realm lacks rather than start the character in the normal world unasked
+    if (createInfo->OutfitId && !sObjectMgr->GetCharacterCreatePhase(createInfo->OutfitId))
     {
         SendCharCreate(CHAR_CREATE_FAILED);
         return;
@@ -695,12 +747,21 @@ void WorldSession::HandleCharCreateOpcode(WorldPacket& recvData)
 
             newChar->SetAtLoginFlag(AT_LOGIN_FIRST);              // First login
 
+            // Custom: WHE F-193, the chosen world phase's mirror
+            CharacterCreatePhase const* createPhase = sObjectMgr->GetCharacterCreatePhase(createInfo->OutfitId);
+            if (createPhase && createPhase->mirrorItem)
+                newChar->StoreNewItemInBestSlots(createPhase->mirrorItem, 1);
+
             CharacterDatabaseTransaction characterTransaction = CharacterDatabase.BeginTransaction();
             LoginDatabaseTransaction trans = LoginDatabase.BeginTransaction();
 
             // Player created, save it now
             newChar->SaveToDB(characterTransaction, true, false);
             createInfo->CharCount++;
+
+            // Custom: WHE F-193, saved as an aura the character already has, so the first login loads into the phase
+            if (createPhase && !StartsInQuestPhasedZone(createInfo->Race, createInfo->Class))
+                SaveCreatePhaseAura(characterTransaction, newChar->GetGUID(), createPhase->auraSpell);
 
             if (createInfo->HasRetailLook)
             {

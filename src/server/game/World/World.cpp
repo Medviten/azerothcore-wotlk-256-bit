@@ -835,6 +835,9 @@ void World::SetInitialWorldSettings()
     {
         LOG_INFO("server.loading", "Loading Terrain Swap Phases...");
         sObjectMgr->LoadTerrainSwapPhases();
+
+        LOG_INFO("server.loading", "Loading Character Creation Phases..."); // Custom: WHE F-193
+        sObjectMgr->LoadCharacterCreatePhases();
     }
 
     LOG_INFO("server.loading", "Loading Faction Change Achievement Pairs...");

@@ -8699,6 +8699,62 @@ void ObjectMgr::LoadTerrainSwapPhases()
     LOG_INFO("server.loading", " ");
 }
 
+// Custom: WHE F-193, the world phases character creation offers. A row whose aura this realm's DBCs lack (its world's
+// modpak is off) is left out, so the same table serves every realm.
+void ObjectMgr::LoadCharacterCreatePhases()
+{
+    uint32 oldMSTime = getMSTime();
+    _characterCreatePhaseStore.clear();
+
+    // The table comes with F-193: querying a missing table would stop the server
+    if (!WorldDatabase.Query("SHOW TABLES LIKE 'character_create_phase'"))
+    {
+        LOG_INFO("server.loading", ">> Loaded 0 character creation phases. No table `character_create_phase`.");
+        LOG_INFO("server.loading", " ");
+        return;
+    }
+
+    //                                                0       1          2
+    if (QueryResult result = WorldDatabase.Query("SELECT id, aura_spell, mirror_item FROM character_create_phase"))
+    {
+        do
+        {
+            Field* fields = result->Fetch();
+            uint8 const id = fields[0].Get<uint8>();
+            CharacterCreatePhase phase;
+            phase.auraSpell = fields[1].Get<uint32>();
+            phase.mirrorItem = fields[2].Get<uint32>();
+
+            if (!id) // 0 is the normal world, what every stock client sends
+            {
+                LOG_ERROR("sql.sql", "Table `character_create_phase`: id 0 is the normal world, ignored.");
+                continue;
+            }
+
+            SpellInfo const* aura = sSpellMgr->GetSpellInfo(phase.auraSpell);
+            if (!aura)
+                continue;
+
+            if (!aura->HasAura(SPELL_AURA_PHASE))
+            {
+                LOG_ERROR("sql.sql", "Table `character_create_phase`: spell {} of id {} is not a phase aura, ignored.", phase.auraSpell, id);
+                continue;
+            }
+
+            if (phase.mirrorItem && !GetItemTemplate(phase.mirrorItem))
+            {
+                LOG_ERROR("sql.sql", "Table `character_create_phase`: item {} of id {} does not exist, not given.", phase.mirrorItem, id);
+                phase.mirrorItem = 0;
+            }
+
+            _characterCreatePhaseStore[id] = phase;
+        } while (result->NextRow());
+    }
+
+    LOG_INFO("server.loading", ">> Loaded {} character creation phases in {} ms", _characterCreatePhaseStore.size(), GetMSTimeDiffToNow(oldMSTime));
+    LOG_INFO("server.loading", " ");
+}
+
 void ObjectMgr::LoadQuestPOI()
 {
     if (!sWorld->getBoolConfig(CONFIG_QUEST_POI_ENABLED))
