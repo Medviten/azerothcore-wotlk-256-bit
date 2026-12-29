@@ -24,6 +24,7 @@
 #include "IVMapMgr.h"
 #include <memory>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 class Map;
@@ -99,6 +100,9 @@ public:
     void UnloadMMapTile(uint32 tileX, uint32 tileY); // Custom: idle grid unloading
     void LoadSwapNavMeshes(); // I-385
 
+    // Custom: F-152, the buildings of a terrain-swap map (vmaps/<swap>.vmtree) if it has this tile, else nullptr
+    StaticVMapCollisionData const* GetSwapStaticTree(uint32 swapMapId, uint32 tileX, uint32 tileY) const;
+
     DynamicVMapCollisionData& GetDynamicTree() { return _dynamicVMapData; }
     DynamicVMapCollisionData const& GetDynamicTree() const { return _dynamicVMapData; }
     StaticVMapCollisionData& GetStaticTree() { return _staticVMapData; }
@@ -110,6 +114,17 @@ public:
     std::shared_ptr<dtNavMesh> const GetMMapNavMeshSharedPtr() const { return _mmapData._navMesh; }
 
 private:
+    void LoadSwapVMapTile(uint32 tileX, uint32 tileY); // Custom: F-152
+
+    struct SwapVMap
+    {
+        uint32 mapId;
+        StaticVMapCollisionData data;
+        std::unordered_set<uint32 /*packed tile*/> tiles;
+    };
+    std::vector<SwapVMap> _swapVMaps; // Custom: F-152, base maps only
+    bool _swapVMapsLoaded = false;    // loaded with the first tile, as the swap navmeshes
+
     Map const& _map;
     bool _isBaseMap;
 

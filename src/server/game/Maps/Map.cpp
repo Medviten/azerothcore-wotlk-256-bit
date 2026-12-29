@@ -1508,6 +1508,25 @@ GridTerrainData* Map::GetGridTerrainData(uint32 phaseMask, float x, float y)
     return grid->GetTerrainData();
 }
 
+// Custom: F-152, buildings follow the terrain: the swap that gives the grid its terrain gives it its buildings
+StaticVMapCollisionData const& Map::GetStaticTree(uint32 phaseMask, float x, float y) const
+{
+    GridCoord const gridCoord = Acore::ComputeGridCoord(x, y);
+    if (MapGridManager::IsValidGridCoordinates(gridCoord.x_coord, gridCoord.y_coord))
+    {
+        Map* map = const_cast<Map*>(this);
+        map->EnsureGridCreated(gridCoord);
+        MapGridType* grid = map->_mapGridManager.GetGrid(gridCoord.x_coord, gridCoord.y_coord);
+        if (grid->HasSwapTerrainData())
+            if (TerrainSwapInfo const* swapInfo = GetTerrainSwapInfo())
+                if (uint32 swapMapId = swapInfo->FindSwap(phaseMask, [grid](uint32 id) { return grid->GetSwapTerrainData(id) != nullptr; }))
+                    if (StaticVMapCollisionData const* tree = _mapCollisionData.GetSwapStaticTree(swapMapId, grid->GetX(), grid->GetY()))
+                        return *tree;
+    }
+
+    return _mapCollisionData.GetStaticTree();
+}
+
 // Looked up, never cached: pooling (PoolMgr::LoadFromDB) creates the continent maps before
 // LoadPhaseDefinitions builds the rules, so a value taken in the constructor is always empty.
 TerrainSwapInfo const* Map::GetTerrainSwapInfo() const
@@ -1585,7 +1604,7 @@ float Map::GetStaticHeight(uint32 phaseMask, float x, float y, float z, bool che
 
     float vmapHeight = VMAP_INVALID_HEIGHT_VALUE;
     if (checkVMap)
-        vmapHeight = _mapCollisionData.GetStaticTree().getHeight(x, y, z, maxSearchDist); // look from a bit higher pos to find the floor
+        vmapHeight = GetStaticTree(phaseMask, x, y).getHeight(x, y, z, maxSearchDist); // look from a bit higher pos to find the floor
 
     // mapHeight set for any above raw ground Z or <= INVALID_HEIGHT
     // vmapheight set for any under Z value or <= INVALID_HEIGHT
@@ -1644,7 +1663,7 @@ bool Map::GetAreaInfo(uint32 phaseMask, float x, float y, float z, uint32& flags
     VMAP::AreaAndLiquidData vdata;
     VMAP::AreaAndLiquidData ddata;
 
-    bool hasVmapAreaInfo = _mapCollisionData.GetStaticTree().GetAreaAndLiquidData(x, y, z, {}, vdata) && vdata.areaInfo.has_value();
+    bool hasVmapAreaInfo = GetStaticTree(phaseMask, x, y).GetAreaAndLiquidData(x, y, z, {}, vdata) && vdata.areaInfo.has_value();
     bool hasDynamicAreaInfo = _mapCollisionData.GetDynamicTree().GetAreaAndLiquidData(x, y, z, phaseMask, {}, ddata) && ddata.areaInfo.has_value();
     auto useVmap = [&] { check_z = vdata.floorZ; groupId = vdata.areaInfo->groupId; adtId = vdata.areaInfo->adtId; rootId = vdata.areaInfo->rootId; flags = vdata.areaInfo->mogpFlags; };
     auto useDyn = [&] { check_z = ddata.floorZ; groupId = ddata.areaInfo->groupId; adtId = ddata.areaInfo->adtId; rootId = ddata.areaInfo->rootId; flags = ddata.areaInfo->mogpFlags; };
@@ -1738,7 +1757,7 @@ LiquidData const Map::GetLiquidData(uint32 phaseMask, float x, float y, float z,
 
     VMAP::AreaAndLiquidData vmapData;
     bool useGridLiquid = true;
-    if (_mapCollisionData.GetStaticTree().GetAreaAndLiquidData(x, y, z, ReqLiquidType, vmapData) && vmapData.liquidInfo)
+    if (GetStaticTree(phaseMask, x, y).GetAreaAndLiquidData(x, y, z, ReqLiquidType, vmapData) && vmapData.liquidInfo)
     {
         useGridLiquid = !vmapData.areaInfo || !IsInWMOInterior(vmapData.areaInfo->mogpFlags);
         LOG_DEBUG("maps", "GetLiquidStatus(): vmap liquid level: {} ground: {} type: {}", vmapData.liquidInfo->level, vmapData.floorZ, vmapData.liquidInfo->type);
@@ -1821,7 +1840,7 @@ void Map::GetFullTerrainStatusForPosition(uint32 phaseMask, float x, float y, fl
     VMAP::AreaAndLiquidData vmapData;
     VMAP::AreaAndLiquidData dynData;
     VMAP::AreaAndLiquidData* wmoData = nullptr;
-    _mapCollisionData.GetStaticTree().GetAreaAndLiquidData(x, y, z, reqLiquidType, vmapData);
+    GetStaticTree(phaseMask, x, y).GetAreaAndLiquidData(x, y, z, reqLiquidType, vmapData);
     _mapCollisionData.GetDynamicTree().GetAreaAndLiquidData(x, y, z, phaseMask, reqLiquidType, dynData);
 
     uint32 gridAreaId = 0;
@@ -1980,7 +1999,7 @@ bool Map::isInLineOfSight(float x1, float y1, float z1, float x2, float y2, floa
         }
     }
 
-    if ((checks & LINEOFSIGHT_CHECK_VMAP) && !_mapCollisionData.GetStaticTree().isInLineOfSight(x1, y1, z1, x2, y2, z2, ignoreFlags))
+    if ((checks & LINEOFSIGHT_CHECK_VMAP) && !GetStaticTree(phasemask, x1, y1).isInLineOfSight(x1, y1, z1, x2, y2, z2, ignoreFlags))
     {
         return false;
     }
@@ -4101,7 +4120,7 @@ bool Map::CheckCollisionAndGetValidCoords(WorldObject const* source, float start
     // Unit is not on the ground, check for potential collision via vmaps
     if (notOnGround)
     {
-        bool col = _mapCollisionData.GetStaticTree().GetObjectHitPos(startX, startY, startZ + halfHeight,
+        bool col = GetStaticTree(source->GetPhaseMask(), startX, startY).GetObjectHitPos(startX, startY, startZ + halfHeight,
             destX, destY, destZ + halfHeight,
             destX, destY, destZ, -CONTACT_DISTANCE);
 

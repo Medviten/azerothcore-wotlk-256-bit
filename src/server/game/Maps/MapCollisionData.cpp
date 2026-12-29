@@ -70,10 +70,49 @@ int MapCollisionData::LoadVMapTile(uint32 tileX, uint32 tileY)
     if (!VMAP::VMapFactory::createOrGetVMapMgr()->isMapLoadingEnabled() || !_staticVMapData._staticTree)
         return VMAP::VMAP_LOAD_RESULT_IGNORED;
 
+    LoadSwapVMapTile(tileX, tileY);
+
     if (!_staticVMapData._staticTree->LoadMapTile(tileX, tileY))
         return VMAP::VMAP_LOAD_RESULT_ERROR;
 
     return VMAP::VMAP_LOAD_RESULT_OK;
+}
+
+// Custom: F-152, a swap map's own buildings. Tiles without a .vmtile keep the base map's buildings in every phase
+void MapCollisionData::LoadSwapVMapTile(uint32 tileX, uint32 tileY)
+{
+    if (!_isBaseMap)
+        return;
+
+    std::string const basePath = sWorld->GetDataPath() + "vmaps";
+    if (!_swapVMapsLoaded)
+    {
+        _swapVMapsLoaded = true;
+        if (TerrainSwapInfo const* swapInfo = sObjectMgr->GetTerrainSwapInfo(_map.GetId()))
+            for (uint32 swapMapId : swapInfo->swapMapIds)
+            {
+                std::shared_ptr<VMAP::StaticMapTree> tree = std::make_shared<VMAP::StaticMapTree>(swapMapId, basePath);
+                if (!tree->InitMap(VMAP::VMapMgr2::getMapFileName(swapMapId)) || !tree->isTiled())
+                    continue;
+
+                _swapVMaps.push_back({ swapMapId, StaticVMapCollisionData(_map.GetId()), {} });
+                _swapVMaps.back().data._staticTree = std::move(tree);
+            }
+    }
+
+    for (SwapVMap& swap : _swapVMaps)
+        if (VMAP::StaticMapTree::CanLoadMap(basePath, swap.mapId, tileX, tileY) == VMAP::LoadResult::Success
+            && swap.data._staticTree->LoadMapTile(tileX, tileY))
+            swap.tiles.insert(VMAP::StaticMapTree::packTileID(tileX, tileY));
+}
+
+StaticVMapCollisionData const* MapCollisionData::GetSwapStaticTree(uint32 swapMapId, uint32 tileX, uint32 tileY) const
+{
+    for (SwapVMap const& swap : _swapVMaps)
+        if (swap.mapId == swapMapId && swap.tiles.count(VMAP::StaticMapTree::packTileID(tileX, tileY)))
+            return &swap.data;
+
+    return nullptr;
 }
 
 int MapCollisionData::LoadMMapTile(uint32 tileX, uint32 tileY)

@@ -112,6 +112,11 @@ public:
     // (from Recalculate) first, then terrain_swap_phase's. Called after phase aura changes too.
     void RefreshTerrainSwaps();
 
+    // WHE F-152: send them again although they didn't change. The client forgets them when it loads a map, and a saved
+    // phase aura is applied before the client is told which map to load. Called before the player is added to the map,
+    // so the ground is there when the client places them.
+    void ResendTerrainSwaps();
+
 private:
     // WHE F-102/F-152: tell the client which maps' tiles replace the base terrain, first listed first. Our client reads
     // (swap map, base map) pairs after SMSG_SET_PHASE_SHIFT's phase (one pair 0, -1 = none); stock clients only read

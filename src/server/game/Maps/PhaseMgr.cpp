@@ -72,6 +72,15 @@ void PhaseMgr::Recalculate()
     RefreshTerrainSwaps();
 }
 
+void PhaseMgr::ResendTerrainSwaps()
+{
+    if (int32(_player->GetMapId()) != _terrainSwapMapId)
+        _zoneTerrainSwap = 0; // another map's zone; Recalculate sets the new one's
+
+    _terrainSwapMapId = -1;
+    RefreshTerrainSwaps();
+}
+
 void PhaseMgr::RefreshTerrainSwaps()
 {
     // Stock behaviour (no extra SMSG_SET_PHASE_SHIFT) unless a swap source is on

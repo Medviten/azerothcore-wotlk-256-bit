@@ -598,6 +598,8 @@ public:
     };
 
     MapCollisionData& GetMapCollisionData() { return _mapCollisionData; }
+    // Custom: F-152, the buildings an object of this phasemask meets here: a terrain-swap map's or this map's own
+    StaticVMapCollisionData const& GetStaticTree(uint32 phaseMask, float x, float y) const;
     MapCollisionData const& GetMapCollisionData()  const { return _mapCollisionData; }
 
 private:

@@ -11898,6 +11898,8 @@ void Player::SendInitialPacketsBeforeAddToMap()
 
     SetMover(this);
 
+    m_phaseMgr->ResendTerrainSwaps(); // Custom: F-152
+
     sScriptMgr->OnPlayerSendInitialPacketsBeforeAddToMap(this, data);
 }
 
