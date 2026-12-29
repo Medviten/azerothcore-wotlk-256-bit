@@ -2465,7 +2465,8 @@ Map::EnterState InstanceMap::CannotEnter(Player* player, bool loginCheck)
     }
 
     // cannot enter while an encounter is in progress on raids
-    bool checkProgress = (IsRaid() || GetId() == 668 /*HoR*/);
+    // Custom: not on login, so a player who disconnected mid-fight logs back in where they were instead of at homebind
+    bool checkProgress = !loginCheck && (IsRaid() || GetId() == 668 /*HoR*/);
     if (checkProgress && GetInstanceScript() && GetInstanceScript()->IsEncounterInProgress())
     {
         player->SendTransferAborted(GetId(), TRANSFER_ABORT_ZONE_IN_COMBAT);
