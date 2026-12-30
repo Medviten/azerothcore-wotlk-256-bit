@@ -592,6 +592,7 @@ struct CharacterCreatePhase
     uint32 mirrorItem = 0;                                  // turns the aura on and off, 0 = none
     std::unordered_map<uint8, WorldLocation> raceStarts;    // race -> its start in this phase (playercreateinfo_phase)
     std::unordered_map<uint8, uint32> raceStartZones;
+    std::unordered_map<uint8, uint32> raceStartCinematics;  // CinematicSequences id, no entry = the race's own
 };
 
 struct RepSpillover
@@ -1141,6 +1142,7 @@ public:
     void LoadPhaseDefinitions();
     void LoadTerrainSwapPhases(); // Custom: F-152
     void LoadCharacterCreatePhases(); // Custom: WHE F-193
+    [[nodiscard]] std::unordered_map<uint8, CharacterCreatePhase> const& GetCharacterCreatePhases() const { return _characterCreatePhaseStore; }
     [[nodiscard]] CharacterCreatePhase const* GetCharacterCreatePhase(uint8 id) const
     {
         auto itr = _characterCreatePhaseStore.find(id);

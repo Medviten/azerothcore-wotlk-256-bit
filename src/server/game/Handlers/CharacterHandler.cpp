@@ -369,11 +369,11 @@ namespace
     }
 
     // Custom: WHE F-193. Moves the just saved character, and its hearthstone, to its race's start in the phase, if it
-    // has one. Death Knights keep Acherus
+    // has one. Hero classes keep their own start
     bool SaveCreatePhaseStart(CharacterDatabaseTransaction trans, Player* player, CharacterCreatePhase const& phase)
     {
         auto itr = phase.raceStarts.find(player->getRace(true));
-        if (itr == phase.raceStarts.end() || player->GetMapId() == 609)
+        if (itr == phase.raceStarts.end() || IsHeroClass(player->getClass()))
             return false;
 
         WorldLocation const& start = itr->second;
@@ -391,6 +391,20 @@ namespace
         stmt->SetData(5, start.GetPositionZ());
         trans->Append(stmt);
         return true;
+    }
+
+    // Custom: WHE F-193, the flyby of the phase start a new character stands at, 0 = the class's or race's own
+    uint32 GetPhaseStartCinematic(Player const* player)
+    {
+        for (auto const& [id, phase] : sObjectMgr->GetCharacterCreatePhases())
+        {
+            auto cinematic = phase.raceStartCinematics.find(player->getRace(true));
+            if (cinematic != phase.raceStartCinematics.end() && player->HasAura(phase.auraSpell)
+                && player->IsWithinDist3d(&phase.raceStarts.at(cinematic->first), 10.0f))
+                return cinematic->second;
+        }
+
+        return 0;
     }
 
     // Custom: WHE F-193, the row Player::_SaveAuras would write for the phase aura (effect 0, no duration)
@@ -1121,7 +1135,9 @@ void WorldSession::HandlePlayerLoginFromDB(LoginQueryHolder const& holder)
 
         if (ChrClassesEntry const* cEntry = sChrClassesStore.LookupEntry(pCurrChar->getClass()))
         {
-            if (cEntry->CinematicSequence)
+            if (uint32 const phaseCinematic = GetPhaseStartCinematic(pCurrChar)) // Custom: WHE F-193
+                pCurrChar->GetCinematicMgr().StartCinematic(phaseCinematic);
+            else if (cEntry->CinematicSequence)
                 pCurrChar->GetCinematicMgr().StartCinematic(cEntry->CinematicSequence);
             else if (ChrRacesEntry const* rEntry = sChrRacesStore.LookupEntry(pCurrChar->getRace()))
                 pCurrChar->GetCinematicMgr().StartCinematic(rEntry->CinematicSequence);

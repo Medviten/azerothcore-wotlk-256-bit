@@ -8754,8 +8754,8 @@ void ObjectMgr::LoadCharacterCreatePhases()
     uint32 starts = 0;
     if (WorldDatabase.Query("SHOW TABLES LIKE 'playercreateinfo_phase'"))
     {
-        //                                                0      1     2    3     4           5           6           7
-        if (QueryResult result = WorldDatabase.Query("SELECT phase, race, map, zone, position_x, position_y, position_z, orientation FROM playercreateinfo_phase"))
+        //                                                0      1     2    3     4           5           6           7            8
+        if (QueryResult result = WorldDatabase.Query("SELECT phase, race, map, zone, position_x, position_y, position_z, orientation, cinematic FROM playercreateinfo_phase"))
         {
             do
             {
@@ -8775,6 +8775,13 @@ void ObjectMgr::LoadCharacterCreatePhases()
 
                 itr->second.raceStarts[race] = start;
                 itr->second.raceStartZones[race] = fields[3].Get<uint32>();
+                if (uint32 const cinematic = fields[8].Get<uint32>())
+                {
+                    if (sCinematicSequencesStore.LookupEntry(cinematic))
+                        itr->second.raceStartCinematics[race] = cinematic;
+                    else
+                        LOG_ERROR("sql.sql", "Table `playercreateinfo_phase`: phase {} race {} has unknown cinematic {}, ignored.", itr->first, race, cinematic);
+                }
                 ++starts;
             } while (result->NextRow());
         }
