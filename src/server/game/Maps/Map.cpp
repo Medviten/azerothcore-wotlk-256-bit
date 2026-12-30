@@ -813,6 +813,9 @@ void Map::SeamlessTransfer(std::vector<Player*> const& players, std::vector<Crea
         }
 
         Unit* unit = obj->ToUnit();
+        // As RemoveFromWorld does: left on the old map, they assert their caster's map on update (DynamicObject.cpp)
+        unit->RemoveAllDynObjects();
+        unit->RemoveAllGameObjects();
         unit->GetThreatMgr().RemoveMeFromThreatLists();
         unit->CombatStop();
         obj->SeamlessLeaveMap();
@@ -895,7 +898,15 @@ void Map::SeamlessTransfer(std::vector<Player*> const& players, std::vector<Crea
         uint32 newZone, newArea;
         player->GetZoneAndAreaId(newZone, newArea);
         player->UpdateZone(newZone, newArea);
-        SendInitTransports(player); // transports (the tram cars, boats) skip grid visibility, as in AddPlayerToMap
+        // Transports (the tram cars, boats) skip grid visibility, as in AddPlayerToMap. Sent a second later: the client
+        // swaps maps on its next frame, after it has handled the packets that came with SMSG_SEAMLESS_TRANSFER, and a
+        // transport created before the swap stays missing (the Deeprun Tram after its doorway).
+        uint32 const mapId = GetId();
+        player->m_Events.AddEventAtOffset([player, mapId]()
+        {
+            if (player->IsInWorld() && player->GetMapId() == mapId && !player->IsBeingTeleported())
+                player->GetMap()->SendInitTransports(player);
+        }, 1s);
         sScriptMgr->OnPlayerEnterMap(this, player);
     }
 
