@@ -460,7 +460,9 @@ struct BroadcastText
 
     [[nodiscard]] std::string const& GetText(LocaleConstant locale = DEFAULT_LOCALE, uint8 gender = GENDER_MALE, bool forceGender = false) const
     {
-        if (gender == GENDER_FEMALE && (forceGender || !FemaleText[DEFAULT_LOCALE].empty()))
+        // Custom: also a female-only text when the speaker isn't female, or the line goes out empty (HoR's Sylvanas)
+        if ((gender == GENDER_FEMALE && (forceGender || !FemaleText[DEFAULT_LOCALE].empty())) ||
+            (gender != GENDER_FEMALE && !forceGender && MaleText[DEFAULT_LOCALE].empty()))
         {
             if (FemaleText.size() > std::size_t(locale) && !FemaleText[locale].empty())
                 return FemaleText[locale];

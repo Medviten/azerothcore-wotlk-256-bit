@@ -273,8 +273,16 @@ public:
             case NPC_WAVE_RIFLEMAN:
             case NPC_WAVE_PRIEST:
             case NPC_WAVE_MAGE:
-                if (_trashCounter < NUM_OF_TRASH)
-                    _trashGUID[_trashCounter++] = creature->GetGUID();
+            {
+                // Custom: dynamic spawns recreate a respawned creature under a new GUID: it takes over its spawn's slot
+                uint8 slot = 0;
+                while (slot < _trashCounter && !(creature->GetSpawnId() && _trashSpawnId[slot] == creature->GetSpawnId()))
+                    ++slot;
+                if (slot == _trashCounter && _trashCounter < NUM_OF_TRASH)
+                    _trashSpawnId[_trashCounter++] = creature->GetSpawnId();
+                if (slot < _trashCounter)
+                    _trashGUID[slot] = creature->GetGUID();
+            }
                 if (GetBossState(DATA_MARWYN) != DONE && !creature->IsAlive())
                     creature->Respawn();
                 creature->SetVisible(false);
@@ -853,7 +861,6 @@ public:
         DoUpdateWorldState(WORLD_STATE_HALLS_OF_REFLECTION_WAVE_COUNT, 0);
         HandleGameObject(DATA_FRONT_DOOR, true);
 
-        _trashCounter = NUM_OF_TRASH;
         _waveNumber = 0;
         _nextWaveTimer = 0;
         std::memset(&_chosenComposition, 0, sizeof(_chosenComposition));
@@ -1184,6 +1191,7 @@ private:
     ObjectGuid _spiritualReflectionGUID[MAX_SPIRITUAL_REFLECTIONS];
     ObjectGuid _iceWallTargetGUID[MAX_ICE_WALL_TARGETS];
     ObjectGuid _trashGUID[NUM_OF_TRASH];
+    ObjectGuid::LowType _trashSpawnId[NUM_OF_TRASH]{};
     // Spell summons, so kept out of ObjectData
     ObjectGuid _quelDelarGuid;
     ObjectGuid _iceWallGuid;
